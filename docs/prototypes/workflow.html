@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onyx · Checkout to deployment</title>
+<style>
+body{max-width:1080px;margin:4vh auto;padding:0 18px;background:#f6f7f9;color:#202734;font:16px/1.5 system-ui}
+small,strong{color:#5241ad}h1,h2,p{margin:.4em 0}h2{font-size:18px}
+section,article{background:white;padding:18px;border:1px solid #dfe2ea;border-radius:12px;margin:14px 0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:14px}
+button{font:inherit;font-size:14px;cursor:pointer;background:white;color:inherit;padding:7px 11px;border:1px solid #cccfd9;border-radius:7px;margin:3px}
+button:hover,button.current{background:#5241ad;color:white}button:disabled{opacity:.5;cursor:default}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#171a24;color:#eef1fe;padding:14px;border-radius:8px;min-height:120px;font:14px/1.55 monospace}
+dl{display:grid;grid-template-columns:110px 1fr;font-size:14px}dd{margin:0;font-weight:600}dt,dd{padding:5px;border-bottom:1px solid #eee}
+</style>
+<small>ONYX / THROWAWAY PROTOTYPE · SIMULATED COMMANDS</small>
+<h1>From checkout to deployment</h1>
+<p>When a save breaks the Application Plan, should development pause or keep serving the previous build? Compare both workflows with the same edits. Each deployment starts a fresh process from the last successful build.</p>
+<main id="results" aria-live="polite"></main>
+<b>Try any action</b><div id="actions"></div>
+<section><b>Walkthroughs</b> · Choose one to reset<div id="tabs"></div><p id="hint"></p><div id="steps"></div></section>
+<p>Plan IDs and executable IDs are illustrative. Matching IDs check build consistency. Configuration and behavior still need separate checks.</p>
+<script>
+const initial=()=>({installed:false,watch:false,path:'/users',broken:false,live:null,dist:null,prod:null,config:true,log:'Clean checkout · Bun and a locked project\nNo generated files.'})
+const id=path=>path==='/users'?'P1 / E1':'P2 / E2'
+const diagnostic=`ONYX1001 · Missing Binding for UserRepository
+src/users/UserService.ts:6:15
+  constructor(repo: UserRepository)
+CreateUserEndpoint → UserService → UserRepository
+src/users/UsersModule.ts:12:5
+Restore the UserRepository Binding in UsersModule
+or import an Export for it.`
+function transition(state,action,keep){
+ const s={...state}
+ if(action==='Reset')return initial()
+ if(action==='Install'){s.installed=true;s.log='$ bun install --frozen-lockfile\nLocal Onyx CLI ready.';return s}
+ if(action==='Toggle config'){s.config=!s.config;s.log='Next deployment · DATABASE_URL '+(s.config?'set':'missing');return s}
+ if(action==='Change route'||action==='Break wiring'||action==='Restore wiring'){
+  if(action==='Change route')s.path=s.path==='/users'?'/members':'/users'
+  else s.broken=action==='Break wiring'
+  s.log=action==='Change route'?'src/users/CreateUserEndpoint.ts:5:3\nreadonly path = "'+s.path+'"':'Saved src/users/UsersModule.ts'
+  if(!s.watch)return s
+ }else if(action==='Deploy'){
+  s.log=keep?'$ bun dist/server.js':'$ onyx start'
+  if(!s.dist)s.log+='\nNo artifact. Run onyx build first.'
+  else if(!s.config)s.log+='\nMissing DATABASE_URL · src/config/Database.ts:8:3\nInitialization unwound. Process exited before ready.'
+  else {s.prod=s.dist;s.log+='\nLoaded '+id(s.prod)+' · ready · POST '+s.prod}
+  return s
+ }else if(!s.installed){s.log='Install project dependencies first.';return s}
+ else if(action==='Build'){
+  s.log='$ onyx build\n'
+  if(s.broken)s.log+=diagnostic+'\nExit 1 · no new artifact.'
+  else {s.dist=s.path;s.log+='Clean build · '+id(s.dist)+'\ndist/server.js · server.js.map · plan.json\n'+(s.live===s.dist?'Matches running dev output.':s.live?'Differs from running dev output.':'No running dev output to compare.')}
+  return s
+ }else if(action==='Inspect'){
+  s.log='$ onyx inspect dist\n'+(s.dist?'POST '+s.dist+' → CreateUserEndpoint\nsrc/users/CreateUserEndpoint.ts:5:3\nDirect call · fixed Endpoint Binding\nStatic response skipped · handler uses request data':'No production artifact to inspect.')
+  return s
+ }else {s.watch=true;s.log='$ onyx dev'}
+ if(s.broken){
+  if(!keep)s.live=null
+  s.log+='\n'+diagnostic+'\n'+(s.live?'STALE · still serving POST '+s.live:'Paused · no requests accepted')+' · watching'
+ }else {s.live=s.path;s.log+='\nReady · POST '+s.live+' · '+id(s.live)+'\nWatching · generated files in .onyx/'}
+ return s
+}
+</script>
+<script>
+const choices=['Install','Dev','Change route','Break wiring','Restore wiring','Build','Inspect','Toggle config','Deploy','Reset']
+const tours=[
+ ['Route change','Watch the dev Route change before the deployment catches up.',[0,1,2,5,6,8]],
+ ['Broken dependency','Compare what a client can reach during the error. A failed build leaves the previous artifact intact.',[0,1,5,3,2,5,8,4,5,8]],
+ ['Startup failure','Try deploying without a build, then omit production configuration from a valid build.',[0,8,1,5,7,8,7,8]]
+]
+const el=id=>document.getElementById(id)
+let states,tour,step
+function button(parent,label,fn,active=false,disabled=false){
+ const b=document.createElement('button');b.textContent=label;b.onclick=fn;b.disabled=disabled
+ if(active)b.className='current';el(parent).append(b)
+}
+function draw(){
+ el('results').replaceChildren()
+ states.forEach((s,i)=>{
+  const panel=document.createElement('article')
+  const route=p=>p?'POST '+p+' · '+id(p):'—'
+  const fields={'Source':'POST '+s.path+(s.broken?' · invalid wiring':''),'Development':(s.watch?s.live?route(s.live)+(s.broken?' · STALE':''):'Paused':'Off'),'Last build':route(s.dist)+(s.dist&&(s.broken||s.path!==s.dist)?' · outdated':''),'Production':route(s.prod),'Next config':s.config?'Ready':'Missing DATABASE_URL'}
+  panel.innerHTML='<h2>'+(i?'B · Keep serving / launch with Bun':'A · Pause / launch with Onyx')+'</h2><dl>'+Object.entries(fields).map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl><pre></pre>'
+  panel.querySelector('pre').textContent=s.log;el('results').append(panel)
+ })
+ el('tabs').replaceChildren();el('steps').replaceChildren()
+ tours.forEach(([name],i)=>button('tabs',name,()=>reset(i),i===tour))
+ el('hint').textContent=tour===null?'Free play. Choose a walkthrough to start again.':tours[tour][1]
+ if(tour!==null)tours[tour][2].forEach((a,i)=>button('steps',(i+1)+' '+choices[a],()=>{step++;act(choices[a])},i===step,i!==step))
+}
+function act(a){states=states.map((s,i)=>transition(s,a,!!i));draw()}
+function reset(i){states=[initial(),initial()];tour=i;step=0;draw()}
+choices.forEach(a=>button('actions',a,()=>{tour=null;act(a)}))
+reset(0)
+</script>

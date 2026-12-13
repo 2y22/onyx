@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onyx · Request and response contracts</title>
+<style>
+body{max-width:1040px;margin:4vh auto;padding:0 18px;color:#192d33;background:#f6f8f7;font:16px/1.5 system-ui}
+small,h3{color:#09685b;font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+h1,h2,h3,p{margin:8px 0}h1{line-height:1.15}h2{font-size:19px}
+section,article{background:white;border:1px solid #d8e2de;border-radius:10px;padding:16px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+button{font:inherit;font-size:14px;color:#095e53;background:white;border:1px solid #91b5ac;border-radius:6px;padding:7px 11px;cursor:pointer;margin:3px}
+button[aria-pressed=true]{background:#09685b;color:white}
+button:disabled{opacity:.45;cursor:default}
+pre{font:14px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+#result{border-left:4px solid #09685b} #guide{min-height:3em}
+</style>
+<small>Onyx / throwaway prototype / POST /users</small>
+<h1>Which declaration owns the wire format?</h1>
+<p>Compare two ways to describe a user. Change the incoming data or the service result and follow it through validation, the handler and the response. The declarations illustrate proposed TypeScript syntax. Both use a simulated build result here.</p>
+<div id="choices"></div>
+<div class="grid">
+<article><h2 id="title"></h2><p id="trade"></p><pre id="source"></pre></article>
+<article id="result" aria-live="polite"><h3>Request body</h3><pre id="wire"></pre><h3>Handler input</h3><pre id="input"></pre><h3>Service result</h3><pre id="service"></pre><h3 id="status"></h3><pre id="output"></pre></article>
+</div>
+<section><h2>Try a change</h2><div id="actions"></div>
+<h2>Walkthroughs</h2><div id="tabs"></div><p id="guide"></p><div id="steps"></div></section>
+<section><h2>What clients see</h2><pre id="client"></pre><p id="docs"></p>
+<p>The request accepts exactly the fields of one branch. Only the marked integer accepts decimal text. The response uses a separate public contract. Status codes and error bodies are illustrative.</p></section>
+<script>
+const designs = [
+  ['A · Typed classes','Onyx must resolve type aliases and marker types at build time. The handler uses the classes directly as data types. No DTO constructors run.',
+`class Person {
+  declare kind: "person"
+  declare age: DecimalInteger<18, 120>
+}
+class Team {
+  declare kind: "team"
+  declare name: string
+}
+class CreateUser {
+  declare email: Email
+  declare profile: Person | Team
+}
+class UserView {
+  declare id: string
+  declare email: string
+}`, 'CreateUser','UserView'],
+  ['B · Schema classes','Field objects carry the runtime rules. The handler uses types inferred from the schemas. Onyx must understand the schema vocabulary for generation.',
+`class Person extends Schema {
+  kind = Field.literal("person")
+  age = Field.integer(18, 120).acceptDecimalText()
+}
+class Team extends Schema {
+  kind = Field.literal("team")
+  name = Field.string()
+}
+class CreateUser extends Schema {
+  email = Field.email()
+  profile = Field.union("kind", Person, Team)
+}
+class UserView extends Schema {
+  id = Field.string()
+  email = Field.string()
+}`, 'Data<CreateUser>','Data<UserView>']
+]
+const cases = ['Person','Team','Age as text','Underage','Unknown kind','Wrong branch field','Broken JSON','Extra public field','Invalid output','Duplicate email']
+const tours = [
+ ['Coercion','Compare the wire age with the number received by the handler. Then try a value outside the allowed range.',[0,2,3]],
+ ['Union','Switch branches. Check what happens when the tag is unknown or the team also supplies a person field.',[1,4,5]],
+ ['Exposure','Watch the private field, then add a public staff note. Finally break the promised identifier type.',[0,7,8]],
+ ['Failures','Compare an unreadable request with a valid request rejected by the service.',[6,9]]
+]
+function simulate(i){
+  const profile = [{kind:'person',age:22},{kind:'team',name:'Orbit'},{kind:'person',age:'22'},
+   {kind:'person',age:'17'},{kind:'guest'},{kind:'team',name:'Orbit',age:22}][i] ?? {kind:'person',age:22}
+  const email = i===9?'taken@example.org':'ada@example.org'
+  const raw = i===6?'{"email":':JSON.stringify({email,profile},null,2)
+  const fail = message => [raw,'Skipped','Skipped','400 · Invalid request',message]
+  let data
+  try {data=JSON.parse(raw)} catch {return fail('Body must be valid JSON.')}
+  const p=data.profile
+  if(p.kind==='person'){
+    if(typeof p.age==='string' && /^[0-9]+$/.test(p.age)) p.age=Number(p.age)
+    if(!Number.isInteger(p.age)||p.age<18||p.age>120) return fail('profile.age must be an integer from 18 to 120.')
+  }else if(p.kind==='team'){
+    if('age' in p) return fail('profile.age is not allowed for a team.')
+  }else return fail('profile.kind must be "person" or "team".')
+  const input=JSON.stringify(data,null,2)
+  if(i===9)return [raw,input,'Email already registered','409 · Conflict','{"code":"duplicate_email"}']
+  const row={id:i===8?42:'u_42',email,passwordHash:'[redacted]',...(i===7?{staffNote:'Review'}:{})}
+  const result='User (TypeScript private passwordHash)\n'+JSON.stringify(row,null,2)
+  if(typeof row.id!=='string')return [raw,input,result,'500 · Response withheld','Generic server error. Internal diagnostic at UserView.id expected string, received number.']
+  return [raw,input,result,'201 · Created',JSON.stringify({id:row.id,email:row.email},null,2)]
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+let mode=0, current=0, tour=0, step=0
+function buttons(id,labels,active,click){
+  el(id).replaceChildren(...labels.map((label,i)=>{
+    const b=document.createElement('button')
+    b.textContent=label
+    b.setAttribute('aria-pressed',i===active)
+    b.onclick=()=>{click(i);render()}
+    if(id==='steps') b.disabled=i!==step+1
+    return b
+  }))
+}
+function render(){
+  const [title,trade,source,request,response]=designs[mode]
+  buttons('choices',designs.map(d=>d[0]),mode,i=>mode=i)
+  el('title').textContent=title
+  el('trade').textContent=trade
+  el('source').textContent=source+`
+
+class User {
+  constructor(readonly id: string,
+    readonly email: string,
+    private passwordHash: string) {}
+}
+
+class CreateUserEndpoint extends Endpoint {
+  readonly method = "POST"
+  readonly path = "/users"
+  constructor(private users: UserService) {
+    super()
+  }
+  handle(body: ${request}): ${response} {
+    return this.users.create(body)
+  }
+}`
+  simulate(current).forEach((value,i)=>el(['wire','input','service','status','output'][i]).textContent=value)
+  buttons('actions',cases,current,i=>{current=i;tour=-1;step=-1})
+  buttons('tabs',tours.map(t=>t[0]),tour,i=>{tour=i;step=-1;current=0})
+  el('guide').textContent=tour<0?'Choose a walkthrough to reset the example.':tours[tour][1]
+  const sequence=tour<0?[]:tours[tour][2]
+  buttons('steps',sequence.map((n,i)=>(i+1)+'. '+cases[n]),step,i=>{step=i;current=sequence[i]})
+  el('client').textContent=`type Body = { email: string, profile:
+  | { kind: "person", age: number | string }
+  | { kind: "team", name: string } }
+type Created = { id: string, email: string }`
+  el('docs').textContent='Both designs document the email format, the kind discriminator and the 18–120 integer range. A generated string type alone cannot enforce those rules. The server validates them.'
+}
+render()
+</script>
+</html>

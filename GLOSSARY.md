@@ -32,7 +32,25 @@ A **Binding** that its owning **Module** makes available to other **Modules**.
 An explicit selection of an **Export** from its owning **Module**. The owner retains responsibility for the **Binding** and its dependencies.
 
 **Endpoint**:
-An HTTP operation identified by its method and path within an **Application**.
+An HTTP handler identified by its method and path within an **Application**. Each request it handles is a separate **Operation**.
+
+**Operation**:
+One execution of work within an **Application**, such as handling an HTTP request, processing a queue job or running a scheduled task.
+
+**Lifetime**:
+The rule that determines when consumers share an instance of a **Binding** or when an **Endpoint** instance is reused.
+
+**Singleton**:
+A **Lifetime** in which an **Application** shares one instance of a given **Binding** or **Endpoint** across **Operations**.
+
+**Scoped**:
+A **Lifetime** in which each **Operation** has its own instance of a given **Binding** or **Endpoint**, shared within that **Operation**.
+
+**Transient**:
+A **Lifetime** in which each injection of a **Binding** supplies a fresh instance.
+
+**Factory**:
+A provider for a specific **Transient** **Binding** that creates a fresh instance with its dependencies each time a consumer asks for one.
 
 **Core**:
 The mandatory part of Onyx shared by every **Application**, including those that serve no HTTP traffic.

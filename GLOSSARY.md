@@ -34,6 +34,12 @@ An explicit selection of an **Export** from its owning **Module**. The owner ret
 **Endpoint**:
 An HTTP handler identified by its method and path within an **Application**. Each request it handles is a separate **Operation**.
 
+**Request Contract**:
+The declaration of what an **Endpoint** accepts from a client and how that input becomes the value the handler receives.
+
+**Response Contract**:
+The declaration of what an **Endpoint** promises to return to a client. For an object, it defines which fields the client can see.
+
 **Operation**:
 One execution of work within an **Application**, such as handling an HTTP request, processing a queue job or running a scheduled task.
 

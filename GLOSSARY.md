@@ -119,7 +119,10 @@ A provider for a specific **Transient** **Binding** that creates a fresh instanc
 The mandatory part of Onyx shared by every **Application**, including those that serve no HTTP traffic.
 
 **First-party Package**:
-An optional capability maintained by Onyx and available to an **Application** through the same **Extension Points** as third-party packages.
+An independently versioned, optional capability maintained by Onyx and available to an **Application** through the same **Extension Points** as third-party packages. Each package declares the **Core** versions it supports.
+
+**Ecosystem Snapshot**:
+An exact combination of Bun, **Core**, compiler, CLI and **First-party Package** versions that Onyx has tested together for a coordinated release.
 
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
@@ -128,7 +131,7 @@ An implementation of a shared Onyx infrastructure contract for a specific provid
 A package capability that an **Application** explicitly registers with Onyx. An **Extension** can contribute **Modules** and expose **Extension Points** of its own.
 
 **Extension Point**:
-A public, typed, versioned contract defined by **Core** or a package. It specifies what an **Extension** may contribute and whether multiple contributions can coexist.
+A public, typed contract with a version independent of the **Core** or package release that provides it. It specifies what an **Extension** may contribute and whether multiple contributions can coexist.
 
 **Integration**:
 A connection between **Extensions** that an **Application** explicitly declares through an **Extension Point**. Registering compatible **Extensions** alone leaves them unconnected.

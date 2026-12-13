@@ -13,6 +13,12 @@ The description of an **Application**’s declared structure and behavior, inclu
 **Module**:
 A boundary within an **Application** that owns services and **Endpoints** and controls which dependencies it shares. Every **Endpoint** belongs to a **Module**.
 
+**Configuration Contract**:
+A **Module**’s declaration of related settings, their types, defaults and validation rules. Its consumers share one immutable set of validated values for the lifetime of an **Application**.
+
+**Configuration Source**:
+A provider of values for **Configuration Contracts**. The **Application** chooses its sources and their order of precedence.
+
 **Dependency Contract**:
 The identity of a dependency that a **Module** can provide or consume. Two **Dependency Contracts** can describe identical behavior and still identify different dependencies.
 

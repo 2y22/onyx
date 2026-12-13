@@ -82,6 +82,9 @@ One execution of work within an **Application**, such as handling an HTTP reques
 **Repository**:
 An application-defined **Dependency Contract** for reading or writing domain data. Its implementation determines how the data is stored.
 
+**Unit of Work**:
+An optional scope in which the Onyx ORM tracks the identity of domain objects and detects changes to them. The application service retains control of the **Transaction**.
+
 **Transaction**:
 A unit of work explicitly bounded by an application service within an **Operation**. Participating changes to one transactional database commit or roll back together, even across **Modules**.
 

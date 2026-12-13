@@ -7,6 +7,9 @@ Onyx is an object-oriented backend framework for Bun.
 **Application**:
 The running service that brings together one or more **Modules** and manages their lifecycle.
 
+**Execution Profile**:
+A named selection of the capabilities an **Application** runs together. Different profiles can run the same **Application** as an HTTP service, a **Worker** or both.
+
 **Application Plan**:
 The description of an **Application**’s declared structure and behavior, including its **Modules**, **Bindings**, **Lifetimes**, **Routes**, contracts and **Hooks**. It includes the alternatives the **Application** may select at startup.
 
@@ -82,8 +85,23 @@ The part of an HTTP **Operation** that holds pending response headers and cookie
 **Response Commitment**:
 The point at which the response status and headers become final and the **Application** can no longer replace the response.
 
+**Worker**:
+The part of an **Application** that coordinates the execution of **Job Handlers** and **Scheduled Tasks** independently of HTTP.
+
+**Job Handler**:
+A class registered by a **Module** to process a particular kind of queued job. Each attempt is a separate **Operation**, even when it retries the same job.
+
+**Job Context**:
+The information a **Job Handler** receives about one attempt, including the job’s identity, the attempt and its cancellation signal.
+
+**Scheduled Task**:
+A class registered by a **Module** to perform work when a schedule makes it eligible. Each execution attempt is a separate **Operation**.
+
+**Schedule Context**:
+The information a **Scheduled Task** receives about one attempt, including when it was scheduled, when it started and its cancellation signal.
+
 **Operation**:
-One execution of work within an **Application**, such as handling an HTTP request, processing a queue job or running a scheduled task.
+One execution of work within an **Application**, such as handling an HTTP request or making one attempt to process a job or run a **Scheduled Task**.
 
 **Repository**:
 An application-defined **Dependency Contract** for reading or writing domain data. Its implementation determines how the data is stored.
@@ -107,13 +125,13 @@ An outcome in which Onyx cannot determine whether the database committed a **Tra
 A durable record of messages awaiting delivery, written in the same **Transaction** as the changes they describe.
 
 **Lifetime**:
-The rule that determines when consumers share an instance of a **Binding** or when an **Endpoint** instance is reused.
+The rule that determines when an instance of a **Binding**, **Endpoint**, **Job Handler** or **Scheduled Task** is shared or reused.
 
 **Singleton**:
-A **Lifetime** in which an **Application** shares one instance of a given **Binding** or **Endpoint** across **Operations**.
+A **Lifetime** in which an **Application** shares one instance of a given **Binding**, **Endpoint**, **Job Handler** or **Scheduled Task** across **Operations**. Each isolated runtime has its own **Application** and its own instances.
 
 **Scoped**:
-A **Lifetime** in which each **Operation** has its own instance of a given **Binding** or **Endpoint**, shared within that **Operation**.
+A **Lifetime** in which each **Operation** has its own instance of a given **Binding**, **Endpoint**, **Job Handler** or **Scheduled Task**, shared within that **Operation**.
 
 **Transient**:
 A **Lifetime** in which each injection of a **Binding** supplies a fresh instance.

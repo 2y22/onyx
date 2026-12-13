@@ -1,0 +1,120 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onyx endpoint declaration prototype</title>
+<link rel="icon" href="data:,">
+<style>
+body{font:15px/1.45 system-ui;margin:8px auto;max-width:850px;color:var(--foreground,CanvasText)}
+small,strong{color:var(--chart-1,#257d78)}
+button{font:inherit;font-size:13px;color:inherit;background:none;border:1px solid var(--border,#aaa);border-radius:6px;padding:5px 9px;margin:2px;cursor:pointer}
+button[aria-pressed=true]{background:var(--primary,#226963);color:var(--primary-foreground,white)}
+pre{font:13px/1.5 monospace;background:var(--secondary,#eee);color:var(--secondary-foreground,#222);padding:16px;border-radius:var(--radius,8px);max-height:240px;overflow:auto;margin:6px 0}
+p{margin:8px 0} summary{cursor:pointer} section{margin-top:12px}
+</style>
+<small>ONYX / THROWAWAY API PROTOTYPE</small>
+<p>Where should an Endpoint declare its route? Compare the same applications as you change the class, follow a request or break a registration. All outcomes are simulated.</p>
+<div id="cases"></div><div id="actions"></div>
+<p id="status" aria-live="polite"></p>
+<div id="options"></div>
+<pre id="endpoint"></pre>
+<div id="why"></div>
+<details open><summary>Module and Application wiring</summary><pre id="graph"></pre></details>
+<section><strong>Walkthroughs</strong><div id="tabs"></div><p id="hint"></p><div id="steps"></div></section>
+<small>Illustrative TypeScript. Imports and supporting types omitted. Validation, HTTP errors and module syntax remain open.</small>
+<script>
+const examples = [
+  ['Hello World','Hello','GET','/hello','','','string','return "Hello, World!"'],
+  ['Create user','CreateUser','POST','/users','UserService','command: CreateUser','Created<UserView> | Conflict',
+   'const user = await this.service.create(command)\n    if (!user) return new Conflict("Email taken")\n    return new Created(new UserView(user))'],
+  ['Commerce','CheckStock','GET','/orders/stock/:sku','InventoryService','query: StockRequest','StockView',
+   'return new StockView(await this.service.stock(query.sku))']
+]
+const actions = [
+ ['Run','Rename class','Change verb','Remove path'],
+ ['Run','Invalid input','Duplicate email','Omit injection','Rename class','Remove path'],
+ ['Run','Inject private repository','Rename class','Remove path']
+]
+function model(i,action,b) {
+ const [,base,verb,path,dep,input,output,body]=examples[i]
+ const name=(action==='Rename class'?'Public':'')+base+'Endpoint'
+ const method=action==='Change verb'?'POST':verb
+ const missing=action==='Remove path'
+ const privateRepo=action==='Inject private repository'
+ const provider=privateRepo?'InventoryRepository':dep
+ const field=b?'readonly':'static readonly'
+ const endpoint=`class ${name} ${b?'extends':'implements'} Endpoint {
+  ${field} method = "${method}"${missing?'':'\n  '+field+' path = "'+path+'"'}
+${dep?`
+  constructor(private readonly service: ${provider}) {${b?' super() ':''}}
+`:''}
+  ${dep?'async ':''}handle(${input}): ${dep?'Promise<'+output+'>':output} {
+    ${privateRepo?'return new StockView(await this.service.stock(query.sku))':body}
+  }
+}`
+ const registration='r.endpoint('+name+')'+(dep && action!=='Omit injection'?'.inject('+provider+')':'')
+ const graph=(i===2?`class Inventory extends Module {
+  configure(r: ModuleRegistry) {
+    r.service(InventoryRepository)
+    r.service(InventoryService).inject(InventoryRepository)
+    r.export(InventoryService)
+  }
+}
+class Catalog extends Module {
+  configure(r: ModuleRegistry) {
+    r.import(Inventory)
+    r.service(CatalogService).inject(InventoryService)
+  }
+}
+`:'')+`class ${['Greeting','Users','Orders'][i]} extends Module {
+  configure(r: ModuleRegistry) {
+    ${['','r.bind(UserRepository).to(SqlUserRepository)\n    r.service(UserService).inject(UserRepository)\n    ','r.import(Inventory)\n    '][i]}${registration}
+  }
+}
+class App extends Application {
+  configure(r: ApplicationRegistry) {
+    ${[['Greeting'],['Users'],['Identity','Inventory','Catalog','Orders','Payments','Notifications']][i].map(m=>'r.module('+m+')').join('\n    ')}
+  }
+}
+new App().start()`
+ const result=missing?(b?'Class declaration fails. Implement the abstract path field.':'Registration fails. Add static readonly path to '+name+'.'):
+ privateRepo?'Orders → '+name+' → InventoryRepository is private. Inject the exported InventoryService.':
+ action==='Omit injection'?name+' needs UserService. Add .inject(UserService) to its registration.':
+ method+' '+path+' → '+({'Invalid input':'400 · validation stops before handle()','Duplicate email':'409 · UserService finds an existing email. No insert.'}[action]||
+ ['200 · Hello, World!','201 · UserService checks email and saves through SqlUserRepository','200 · Orders and Catalog can both use InventoryService'][i])
+ return {endpoint,graph,result}
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+let i=0, action='Run', b=0, tour=0, step=0
+function buttons(id,labels,current,select){
+ el(id).replaceChildren(...labels.map((label,j)=>{
+ const btn=document.createElement('button')
+ btn.textContent=label
+ btn.setAttribute('aria-pressed',j===current)
+ btn.onclick=()=>{select(j);render()}
+ return btn
+ }))
+}
+const tours=[
+ ['Growth','Follow a successful request from the smallest app to a service with persistence.',[[0,'Run'],[1,'Run'],[1,'Rename class']]],
+ ['Rejection','Compare failure before the handler with a conflict inside the service.',[[1,'Run'],[1,'Invalid input'],[1,'Duplicate email']]],
+ ['Ownership','Try to bypass the public Inventory service.',[[2,'Run'],[2,'Inject private repository']]],
+ ['Discovery','Delete the path and compare where each design reports it.',[[0,'Run',0],[0,'Remove path',0],[0,'Remove path',1]]]
+]
+function go(n){step=n;[i,action,b=0]=tours[tour][2][n]}
+function render(){
+ buttons('cases',examples.map(x=>x[0]),i,j=>{i=j;action='Run';step=-1})
+ buttons('actions',actions[i],actions[i].indexOf(action),j=>{action=actions[i][j];step=-1})
+ buttons('options',['A · Static fields + interface','B · Instance fields + base class'],b,j=>{b=j;step=-1})
+ const state=model(i,action,b)
+ el('status').textContent=state.result
+ el('endpoint').textContent=state.endpoint
+ el('graph').textContent=state.graph
+ el('why').textContent=b?'The base class requires method and path. To discover routes before construction, the compiler must read literal field initializers and reject computed ones.':'The registry checks the class’s static fields. It can read both values without constructing the endpoint. The interface checks handle() only.'
+ buttons('tabs',tours.map(t=>t[0]),tour,j=>{tour=j;go(0)})
+ el('hint').textContent=tours[tour][1]
+ buttons('steps',tours[tour][2].map(([k,a,v],j)=>(j+1)+'. '+(a==='Run'?examples[k][0]:a)+(v===1?' (B)':'')),step,go)
+}
+render()
+</script>

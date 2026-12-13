@@ -121,6 +121,9 @@ The mandatory part of Onyx shared by every **Application**, including those that
 **First-party Package**:
 An optional capability maintained by Onyx and available to an **Application** through the same **Extension Points** as third-party packages.
 
+**Infrastructure Adapter**:
+An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
+
 **Extension**:
 A package capability that an **Application** explicitly registers with Onyx. An **Extension** can contribute **Modules** and expose **Extension Points** of its own.
 

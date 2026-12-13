@@ -14,13 +14,13 @@ dl{display:grid;grid-template-columns:110px 1fr;font-size:14px}dd{margin:0;font-
 </style>
 <small>ONYX / THROWAWAY PROTOTYPE · SIMULATED COMMANDS</small>
 <h1>From checkout to deployment</h1>
-<p>When a save breaks the Application Plan, should development pause or keep serving the previous build? Compare both workflows with the same edits. Each deployment starts a fresh process from the last successful build.</p>
+<p>Can either launch command accidentally start an old build after compilation fails? Try the broken dependency walkthrough. Production shows the last successfully deployed process.</p>
 <main id="results" aria-live="polite"></main>
 <b>Try any action</b><div id="actions"></div>
 <section><b>Walkthroughs</b> · Choose one to reset<div id="tabs"></div><p id="hint"></p><div id="steps"></div></section>
 <p>Plan IDs and executable IDs are illustrative. Matching IDs check build consistency. Configuration and behavior still need separate checks.</p>
 <script>
-const initial=()=>({installed:false,watch:false,path:'/users',broken:false,live:null,dist:null,prod:null,config:true,log:'Clean checkout · Bun and a locked project\nNo generated files.'})
+const initial=()=>({installed:false,watch:false,path:'/users',broken:false,live:null,blocked:false,dist:null,prod:null,config:true,log:'Clean checkout · Bun and a locked project\nNo generated files.'})
 const id=path=>path==='/users'?'P1 / E1':'P2 / E2'
 const diagnostic=`ONYX1001 · Missing Binding for UserRepository
 src/users/UserService.ts:6:15
@@ -29,7 +29,7 @@ CreateUserEndpoint → UserService → UserRepository
 src/users/UsersModule.ts:12:5
 Restore the UserRepository Binding in UsersModule
 or import an Export for it.`
-function transition(state,action,keep){
+function transition(state,action,direct){
  const s={...state}
  if(action==='Reset')return initial()
  if(action==='Install'){s.installed=true;s.log='$ bun install --frozen-lockfile\nLocal Onyx CLI ready.';return s}
@@ -40,15 +40,20 @@ function transition(state,action,keep){
   s.log=action==='Change route'?'src/users/CreateUserEndpoint.ts:5:3\nreadonly path = "'+s.path+'"':'Saved src/users/UsersModule.ts'
   if(!s.watch)return s
  }else if(action==='Deploy'){
-  s.log=keep?'$ bun dist/server.js':'$ onyx start'
+  s.log=direct?'$ bun dist/server.js':'$ onyx start'
   if(!s.dist)s.log+='\nNo artifact. Run onyx build first.'
+  else if(s.blocked)s.log+='\nPrevious build invalidated. Run onyx build again.'
   else if(!s.config)s.log+='\nMissing DATABASE_URL · src/config/Database.ts:8:3\nInitialization unwound. Process exited before ready.'
   else {s.prod=s.dist;s.log+='\nLoaded '+id(s.prod)+' · ready · POST '+s.prod}
   return s
  }else if(!s.installed){s.log='Install project dependencies first.';return s}
- else if(action==='Build'){
+ else if(action==='Check'){
+  s.log='$ onyx check\n'+(s.broken?diagnostic+'\nExit 1':'Valid \u00B7 no files emitted')
+  return s
+ }else if(action==='Build'){
+  s.blocked=s.broken
   s.log='$ onyx build\n'
-  if(s.broken)s.log+=diagnostic+'\nExit 1 · no new artifact.'
+  if(s.broken)s.log+=diagnostic+'\nExit 1 · deployment blocked until a successful build.'
   else {s.dist=s.path;s.log+='Clean build · '+id(s.dist)+'\ndist/server.js · server.js.map · plan.json\n'+(s.live===s.dist?'Matches running dev output.':s.live?'Differs from running dev output.':'No running dev output to compare.')}
   return s
  }else if(action==='Inspect'){
@@ -56,17 +61,17 @@ function transition(state,action,keep){
   return s
  }else {s.watch=true;s.log='$ onyx dev'}
  if(s.broken){
-  if(!keep)s.live=null
-  s.log+='\n'+diagnostic+'\n'+(s.live?'STALE · still serving POST '+s.live:'Paused · no requests accepted')+' · watching'
+  s.live=null
+  s.log+='\n'+diagnostic+'\n'+'Paused · no requests accepted'+' · watching'
  }else {s.live=s.path;s.log+='\nReady · POST '+s.live+' · '+id(s.live)+'\nWatching · generated files in .onyx/'}
  return s
 }
 </script>
 <script>
-const choices=['Install','Dev','Change route','Break wiring','Restore wiring','Build','Inspect','Toggle config','Deploy','Reset']
+const choices=['Install','Dev','Change route','Break wiring','Restore wiring','Build','Inspect','Toggle config','Deploy','Reset','Check']
 const tours=[
  ['Route change','Watch the dev Route change before the deployment catches up.',[0,1,2,5,6,8]],
- ['Broken dependency','Compare what a client can reach during the error. A failed build leaves the previous artifact intact.',[0,1,5,3,2,5,8,4,5,8]],
+ ['Broken dependency','Both launches must fail after a broken build. Repairing the source resumes development. Deployment still requires a successful rebuild.',[0,1,5,8,3,2,10,5,8,4,8,5,8]],
  ['Startup failure','Try deploying without a build, then omit production configuration from a valid build.',[0,8,1,5,7,8,7,8]]
 ]
 const el=id=>document.getElementById(id)
@@ -80,8 +85,8 @@ function draw(){
  states.forEach((s,i)=>{
   const panel=document.createElement('article')
   const route=p=>p?'POST '+p+' · '+id(p):'—'
-  const fields={'Source':'POST '+s.path+(s.broken?' · invalid wiring':''),'Development':(s.watch?s.live?route(s.live)+(s.broken?' · STALE':''):'Paused':'Off'),'Last build':route(s.dist)+(s.dist&&(s.broken||s.path!==s.dist)?' · outdated':''),'Production':route(s.prod),'Next config':s.config?'Ready':'Missing DATABASE_URL'}
-  panel.innerHTML='<h2>'+(i?'B · Keep serving / launch with Bun':'A · Pause / launch with Onyx')+'</h2><dl>'+Object.entries(fields).map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl><pre></pre>'
+  const fields={'Source':'POST '+s.path+(s.broken?' · invalid wiring':''),'Development':(s.watch?s.live?route(s.live)+(s.broken?' · STALE':''):'Paused':'Off'),'Last build':route(s.dist)+(s.blocked?' · blocked':s.dist&&(s.broken||s.path!==s.dist)?' · source differs':''),'Production':route(s.prod),'Next config':s.config?'Ready':'Missing DATABASE_URL'}
+  panel.innerHTML='<h2>'+(i?'Direct · bun dist/server.js':'CLI · onyx start')+'</h2><dl>'+Object.entries(fields).map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl><pre></pre>'
   panel.querySelector('pre').textContent=s.log;el('results').append(panel)
  })
  el('tabs').replaceChildren();el('steps').replaceChildren()

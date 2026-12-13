@@ -31,14 +31,23 @@ A **Binding** that its owning **Module** makes available to other **Modules**.
 **Import**:
 An explicit selection of an **Export** from its owning **Module**. The owner retains responsibility for the **Binding** and its dependencies.
 
+**Route**:
+The combination of an HTTP method and a path pattern that identifies one **Endpoint** across all **Modules** in an **Application**. Parameter names alone do not distinguish **Routes**.
+
 **Endpoint**:
-An HTTP handler identified by its method and path within an **Application**. Each request it handles is a separate **Operation**.
+An HTTP handler identified by its **Route**. Each request it handles is a separate **Operation**.
 
 **Request Contract**:
-The declaration of what an **Endpoint** accepts from a client and how that input becomes the value the handler receives.
+The declaration of which inputs an **Endpoint** accepts, where each comes from in the request and how each becomes a value the handler receives.
 
 **Response Contract**:
 The declaration of what an **Endpoint** promises to return to a client. For an object, it defines which fields the client can see.
+
+**Response Context**:
+The part of an HTTP **Operation** that holds pending response headers and cookies. It can be changed until **Response Commitment**.
+
+**Response Commitment**:
+The point at which the response status and headers become final and the **Application** can no longer replace the response.
 
 **Operation**:
 One execution of work within an **Application**, such as handling an HTTP request, processing a queue job or running a scheduled task.

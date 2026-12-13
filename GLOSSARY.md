@@ -7,6 +7,9 @@ Onyx is an object-oriented backend framework for Bun.
 **Application**:
 The running service that brings together one or more **Modules** and manages their lifecycle.
 
+**Application Plan**:
+The description of an **Application**’s declared structure and behavior, including its **Modules**, **Bindings**, **Lifetimes**, **Routes**, contracts and **Hooks**. It includes the alternatives the **Application** may select at startup.
+
 **Module**:
 A boundary within an **Application** that owns services and **Endpoints** and controls which dependencies it shares. Every **Endpoint** belongs to a **Module**.
 

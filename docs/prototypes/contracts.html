@@ -29,10 +29,10 @@ pre{font:14px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:8
 <p>The request accepts exactly the fields of one branch. Only the marked integer accepts decimal text. The response uses a separate public contract. Status codes and error bodies are illustrative.</p></section>
 <script>
 const designs = [
-  ['A · Typed classes','Onyx must resolve type aliases and marker types at build time. The handler uses the classes directly as data types. No DTO constructors run.',
+  ['A · Typed classes','Onyx must resolve type aliases and marker types at build time. The handler receives real class instances. This demo illustrates zero-argument construction after validation.',
 `class Person {
   declare kind: "person"
-  declare age: DecimalInteger<18, 120>
+  declare age: Coerce<Integer<18, 120>>
 }
 class Team {
   declare kind: "team"
@@ -71,7 +71,10 @@ const tours = [
  ['Exposure','Watch the private field, then add a public staff note. Finally break the promised identifier type.',[0,7,8]],
  ['Failures','Compare an unreadable request with a valid request rejected by the service.',[6,9]]
 ]
-function simulate(i){
+class Person {}
+class Team {}
+class CreateUser {}
+function simulate(i, design){
   const profile = [{kind:'person',age:22},{kind:'team',name:'Orbit'},{kind:'person',age:'22'},
    {kind:'person',age:'17'},{kind:'guest'},{kind:'team',name:'Orbit',age:22}][i] ?? {kind:'person',age:22}
   const email = i===9?'taken@example.org':'ada@example.org'
@@ -86,7 +89,16 @@ function simulate(i){
   }else if(p.kind==='team'){
     if('age' in p) return fail('profile.age is not allowed for a team.')
   }else return fail('profile.kind must be "person" or "team".')
-  const input=JSON.stringify(data,null,2)
+  let body=data
+  if(design===0){
+    body=new CreateUser()
+    body.email=data.email
+    body.profile=p.kind==='person' ? new Person() : new Team()
+    body.profile.kind=p.kind
+    if(p.kind==='person') body.profile.age=p.age
+    else body.profile.name=p.name
+  }
+  const input=body.constructor.name+' → '+body.profile.constructor.name+'\n'+JSON.stringify(body,null,2)
   if(i===9)return [raw,input,'Email already registered','409 · Conflict','{"code":"duplicate_email"}']
   const row={id:i===8?42:'u_42',email,passwordHash:'[redacted]',...(i===7?{staffNote:'Review'}:{})}
   const result='User (TypeScript private passwordHash)\n'+JSON.stringify(row,null,2)
@@ -130,7 +142,7 @@ class CreateUserEndpoint extends Endpoint {
     return this.users.create(body)
   }
 }`
-  simulate(current).forEach((value,i)=>el(['wire','input','service','status','output'][i]).textContent=value)
+  simulate(current,mode).forEach((value,i)=>el(['wire','input','service','status','output'][i]).textContent=value)
   buttons('actions',cases,current,i=>{current=i;tour=-1;step=-1})
   buttons('tabs',tours.map(t=>t[0]),tour,i=>{tour=i;step=-1;current=0})
   el('guide').textContent=tour<0?'Choose a walkthrough to reset the example.':tours[tour][1]

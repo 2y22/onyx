@@ -79,6 +79,24 @@ The point at which the response status and headers become final and the **Applic
 **Operation**:
 One execution of work within an **Application**, such as handling an HTTP request, processing a queue job or running a scheduled task.
 
+**Repository**:
+An application-defined **Dependency Contract** for reading or writing domain data. Its implementation determines how the data is stored.
+
+**Transaction**:
+A unit of work explicitly bounded by an application service within an **Operation**. Participating changes to one transactional database commit or roll back together, even across **Modules**.
+
+**Transaction Manager**:
+A **Scoped** dependency through which application services control **Transactions** and **Repositories** automatically join the active **Transaction** for their database.
+
+**Rollback-only**:
+The state of a **Transaction** that can no longer commit. When a participant requests rollback, the outermost owner must roll back even if it handles the original failure.
+
+**Uncertain Commit**:
+An outcome in which Onyx cannot determine whether the database committed a **Transaction**.
+
+**Transactional Outbox**:
+A durable record of messages awaiting delivery, written in the same **Transaction** as the changes they describe.
+
 **Lifetime**:
 The rule that determines when consumers share an instance of a **Binding** or when an **Endpoint** instance is reused.
 

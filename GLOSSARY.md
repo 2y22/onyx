@@ -25,6 +25,12 @@ A **Binding** whose owner explicitly allows the **Application** to change its im
 **Application Override**:
 An **Application**’s choice of implementation for a **Replaceable Binding**. It takes precedence over the owning **Module**’s conditional choices and applies to every consumer of that **Binding**.
 
+**Test Application**:
+An **Application** created for a test with its own configuration, instances and lifecycle. It may use **Test Substitutions**.
+
+**Test Substitution**:
+A replacement for a **Module** or a **Binding** in a **Test Application**. A **Binding** can be substituted in a test even when its owner disallows an **Application Override**.
+
 **Binding Reference**:
 A typed way to identify one **Binding** when selecting a dependency. It exposes the declared contract and keeps the implementation choice private.
 

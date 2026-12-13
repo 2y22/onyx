@@ -37,6 +37,21 @@ The combination of an HTTP method and a path pattern that identifies one **Endpo
 **Endpoint**:
 An HTTP handler identified by its **Route**. Each request it handles is a separate **Operation**.
 
+**Hook**:
+A participant in one or more stages of an HTTP **Operation**, registered by an **Application**, **Module** or **Endpoint**. Onyx controls when execution advances to the next stage.
+
+**Short Circuit**:
+An early response selected before the **Endpoint** handler runs. It skips the remaining incoming stages while preserving applicable response processing and cleanup.
+
+**Authenticator**:
+A participant that establishes the caller’s identity for an **Operation**. An **Authorization Policy** can use that identity to decide access.
+
+**Authorization Policy**:
+A rule that determines whether a caller may perform an **Operation**. For HTTP, a rule that needs validated input applies after request validation.
+
+**Completion Hook**:
+A **Hook** that observes the final outcome of an HTTP **Operation** exactly once before cleanup. It cannot change the response.
+
 **Request Contract**:
 The declaration of which inputs an **Endpoint** accepts, where each comes from in the request and how each becomes a value the handler receives.
 

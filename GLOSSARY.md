@@ -19,6 +19,9 @@ The identity of a dependency that a **Module** can provide or consume. Two **Dep
 **Binding**:
 A **Module**’s choice of implementation for a **Dependency Contract**. Each **Module** owns at most one **Binding** per **Dependency Contract**.
 
+**Conditional Binding**:
+A **Binding** whose owner declares alternative implementations and the configuration field that selects one at startup.
+
 **Replaceable Binding**:
 A **Binding** whose owner explicitly allows the **Application** to change its implementation.
 

@@ -150,13 +150,49 @@ A single streaming HTTP **Operation** that delivers server-sent events to a clie
 The identity snapshot, shared state and resources owned by one WebSocket connection. The open, message and close handlers each run in a separate **Operation** and share the same **Connection Context**.
 
 **Worker**:
-The part of an **Application** that coordinates the execution of **Job Handlers** and **Scheduled Tasks** independently of HTTP.
+The part of an **Application** that coordinates the execution of **Job Handlers**, **Message Handlers**, **Event Handlers** and **Scheduled Tasks** independently of HTTP.
+
+**Job**:
+One queued unit of work for which **Workers** compete. All attempts to complete it share one job identity.
 
 **Job Handler**:
-A class registered by a **Module** to process a particular kind of queued job. Each attempt is a separate **Operation**, even when it retries the same job.
+A class registered by a **Module** to process a particular kind of **Job**. Each attempt is a separate **Operation**, even when it retries the same **Job**.
 
 **Job Context**:
 The information a **Job Handler** receives about one attempt, including the job’s identity, the attempt and its cancellation signal.
+
+**Message**:
+A notification routed to matching subscriptions. Each subscription has its own delivery outcome for the same **Message ID**.
+
+**Message Handler**:
+A class registered by a **Module** to process a **Message** for one subscription. Each handler invocation runs in a separate **Operation**.
+
+**Event Stream**:
+A collection of retained event records that independent consumers can read and replay from their own positions.
+
+**Event Handler**:
+A class registered by a **Module** to process a record from an **Event Stream**. Each processing attempt runs in a separate **Operation**.
+
+**Publication Outcome**:
+The result of enqueueing a **Job**, publishing a **Message** or appending to an **Event Stream**. It records destination acceptance, definite rejection or uncertainty about acceptance, independently of consumer success.
+
+**Delivery Attempt**:
+One attempt by a provider to deliver work to a consumer. It can end before a **Handler Attempt** begins.
+
+**Handler Attempt**:
+One invocation of a **Job Handler**, **Message Handler** or **Event Handler** in its own **Operation**.
+
+**Consumer Group**:
+A named set of consumers that share progress through an **Event Stream**. Other groups can read the same records independently.
+
+**Checkpoint**:
+The durable position from which a **Consumer Group** resumes reading one partition of an **Event Stream**.
+
+**Dead Letter**:
+A durable record of a delivery set aside for a particular consumer after permanent rejection or exhausted retries. It preserves the original payload, identity, source and failure history for inspection, redrive or discard.
+
+**Redrive**:
+An explicit attempt to process a **Dead Letter** again for the affected consumer, preserving the original logical identity.
 
 **Scheduled Task**:
 A class registered by a **Module** to perform work when a schedule makes it eligible. Each execution attempt is a separate **Operation**.
@@ -238,13 +274,13 @@ A value that strictly increases with each successful acquisition of a **Fenced L
 A caller-owned claim from one successful acquisition of a **Distributed Lock** or **Fenced Lock**. Release or loss of ownership permanently invalidates it.
 
 **Lifetime**:
-The rule that determines when an instance of a **Binding**, **Endpoint**, **Job Handler** or **Scheduled Task** is shared or reused.
+The rule that determines when an instance of a **Binding**, **Endpoint**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task** is shared or reused.
 
 **Singleton**:
-A **Lifetime** in which an **Application** shares one instance of a given **Binding**, **Endpoint**, **Job Handler** or **Scheduled Task** across **Operations**. Each isolated runtime has its own **Application** and its own instances.
+A **Lifetime** in which an **Application** shares one instance of a given **Binding**, **Endpoint**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task** across **Operations**. Each isolated runtime has its own **Application** and its own instances.
 
 **Scoped**:
-A **Lifetime** in which each **Operation** has its own instance of a given **Binding**, **Endpoint**, **Job Handler** or **Scheduled Task**, shared within that **Operation**.
+A **Lifetime** in which each **Operation** has its own instance of a given **Binding**, **Endpoint**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task**, shared within that **Operation**.
 
 **Transient**:
 A **Lifetime** in which each injection of a **Binding** supplies a fresh instance.

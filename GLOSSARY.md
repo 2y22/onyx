@@ -79,6 +79,12 @@ The declaration of which inputs an **Endpoint** accepts, where each comes from i
 **Response Contract**:
 The declaration of what an **Endpoint** promises to return to a client. For an object, it defines which fields the client can see.
 
+**Representation**:
+The selected form of a resource that an HTTP response describes or delivers, including its media type, content encoding and associated metadata.
+
+**Representation Metadata Provider**:
+A participant that supplies information about a **Representation** before the **Endpoint** handler runs so Onyx can evaluate conditional requests without generating the response body.
+
 **Response Context**:
 The part of an HTTP **Operation** that holds pending response headers and cookies. It can be changed until **Response Commitment**.
 

@@ -123,6 +123,17 @@ The part of an HTTP **Operation** that holds pending response headers and cookie
 **Response Commitment**:
 The point at which the response status and headers become final and the **Application** can no longer replace the response.
 
+**Body Limit**:
+The maximum number of request body bytes an **Endpoint** accepts through one kind of body consumer. Every **Body Limit** is finite.
+_Avoid_: Max body size, payload limit
+
+**Uploaded File**:
+A file part of a multipart request that Onyx holds for an **Operation**. The **Operation** owns it until the handler explicitly moves or transfers it.
+_Avoid_: Temp file, attachment
+
+**Upload Spill Budget**:
+The total storage an **Application** allows for **Uploaded Files** held across all concurrent **Operations**.
+
 **SSE Subscription**:
 A single streaming HTTP **Operation** that delivers server-sent events to a client. Reconnecting starts a new **Operation**, even when delivery resumes from a previous event.
 

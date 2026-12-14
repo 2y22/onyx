@@ -300,6 +300,9 @@ An exact combination of Bun, **Core**, compiler, CLI and **First-party Package**
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 
+**Local Infrastructure**:
+The services Onyx provisions for development or testing. Each worktree has independent development data, and each **Test Application** gets isolated data by default.
+
 **Owned Resource**:
 An infrastructure resource that the **Application** creates or explicitly adopts and is responsible for releasing.
 

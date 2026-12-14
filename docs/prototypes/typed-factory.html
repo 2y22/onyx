@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onyx · Factory prototype</title>
+<style>
+body{font:15px/1.45 var(--font-sans,system-ui);max-width:790px;margin:auto;color:var(--foreground,inherit)}
+h2{font-size:17px;margin:18px 0 6px}p{margin:6px 0 10px}
+button,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--border,#aaa);padding:5px 9px;border-radius:6px;margin:2px;cursor:pointer}
+button:hover,[aria-pressed=true],#next{background:#126456;color:white}
+pre,dl{background:var(--secondary,#eef5f3);padding:14px;border-radius:9px;margin:8px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 var(--font-mono,monospace)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+dt{font-size:12px}dd{margin:0;font-weight:600}
+#event{border-left:3px solid #289782;padding-left:10px}
+</style>
+<strong>Onyx · Throwaway Factory prototype</strong>
+<p>How should a Singleton ask for a fresh object and release it safely? Compare the TypeScript calls, then follow one report and its nested writer through creation and cleanup.</p>
+<div id="variants"></div>
+<pre id="code"></pre>
+<p id="trade"></p>
+<p>Managed results expose a checked <code>.value</code>. Reading it after release fails. A saved raw reference can escape, so the Transaction Manager also checks the original borrow on every database call.</p>
+<h2>One call at a time</h2>
+<label>Result <select id="kind"><option>Ordinary builder</option><option>Async report</option><option selected>Report requiring a Transaction</option></select></label>
+<dl id="state"></dl>
+<p id="event" aria-live="polite"></p>
+<div id="actions"></div>
+<h2>Walkthroughs</h2>
+<div id="tabs"></div>
+<p id="hint"></p>
+<div id="steps"></div>
+<small>Each walkthrough resets the model. Free play lets you try any action. Initialization and cleanup are simulated. A release represents settled cleanup.</small>
+<script>
+class Trial {
+  constructor(kind) {
+    this.kind=kind
+    this.operation='Active'
+    this.transaction='Active'
+    this.result='Absent'
+    this.writer='Absent'
+    this.owner='None'
+    this.message='The service has already opened a Transaction in this Operation.'
+  }
+  get borrowed(){return this.kind===2}
+  get valid(){return !this.borrowed || (this.operation==='Active' && this.transaction==='Active')}
+  release(reason){
+    const ready=this.result==='Ready'
+    this.result=ready?'Released':'Failed'
+    this.writer='Released'
+    this.owner='None'
+    return reason+(ready?' Dispose report, then writer.':' Unwind the initialized writer. No result escapes.')+
+      (this.borrowed?' The caller never disposes the Scoped manager.':'')
+  }
+  act(action){
+    const ready=this.result==='Ready', pending=this.result==='Initializing'
+    switch(action){
+      case 'Reset': Object.assign(this,new Trial(this.kind));return this.message
+      case 'Create':
+      case 'Omit Operation':
+      case 'Foreign Operation':
+        if(this.result!=='Absent')return 'Reset to track a fresh call separately.'
+        if(this.borrowed && action!=='Create')return 'Rejected before allocation. Supply the active Operation from this Application.'
+        if(!this.valid)return 'Rejected before allocation. This report needs an active Operation and Transaction.'
+        if(!this.kind){this.result='Ready';this.owner='Caller';return 'Fresh builder. No lifecycle tracking.'}
+        this.writer='Ready'
+        this.owner='Factory'
+        this.result='Initializing'
+        return 'Writer initialized first. Await report initialization before handing over ownership.'
+      case 'Finish initialization':
+      case 'Fail initialization':
+        if(!pending)return 'No initialization in flight.'
+        if(action==='Fail initialization'||!this.valid)return this.release('Creation failed.')
+        this.result='Ready';this.owner='Caller'
+        return 'Ownership transferred to the caller, including the nested writer.'
+      case 'Use':
+        if(!ready)return 'No live result. Managed access is rejected.'
+        if(!this.valid)return 'Borrow expired. Reject access before any database work.'
+        return this.borrowed?'Use the original Transaction.':'Use the fresh object.'
+      case 'Release':
+      case 'Return early':
+        if(!this.kind)return 'No cleanup required.'
+        if(!ready)return 'No caller-owned resources to release. Nothing disposed twice.'
+        return this.release(action==='Release'?'Caller releases.':'Leaving the using block triggers release.')
+      case 'End Transaction':
+        if(this.transaction==='Ended')return 'Transaction already ended.'
+        this.transaction='Ended'
+        return 'The service ends its Transaction. An existing borrow cannot join a later one.'
+      case 'End Operation':
+        if(this.operation==='Ended')return 'Operation already ended.'
+        if(this.borrowed && (pending||ready))return 'Drain blocked. Settle creation and release the report first. Diagnose an outstanding borrow.'
+        this.operation=this.transaction='Ended'
+        return 'After work settles, the Operation releases its Scoped manager. Independent results remain caller-owned.'
+    }
+  }
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+function button(id,label,fn,active){
+  const b=document.createElement('button')
+  b.textContent=label;b.onclick=fn
+  if(active!==undefined)b.setAttribute('aria-pressed',active)
+  el(id).append(b)
+  return b
+}
+function variant(i){
+  el('variants').replaceChildren()
+  ;['Pass the Operation','Bind for this call'].forEach((name,j)=>button('variants',name,()=>variant(j),i===j))
+  el('code').textContent=`class Exports {
+  constructor(
+    private builders: Factory<Builder>,
+    private reports: AsyncFactory<Report>,
+    private audits: OperationAsyncFactory<Audit>
+  ) {}
+
+  async run(op: Operation) {
+    const builder = this.builders.create()
+    await using report = await this.reports.create()
+    await using audit = await this.audits.${i?'for(op).create()':'create(op)'}
+    if (builder.empty) return
+    return await audit.value.render(report.value)
+  }
+}`
+  el('trade').textContent=i?'A bound Factory can serve several calls. Each creation must recheck the captured Operation, even if the Factory was saved.':'The required argument is visible on every call. A missing argument fails type checking. Onyx checks the live Operation before construction.'
+}
+const cases=[
+ ['Builder',0,'No Operation or cleanup needed.',['Omit Operation','End Operation','Use']],
+ ['Success',1,'The caller releases the whole graph once.',['Create','Finish initialization','Use','Release','Release','Use']],
+ ['Failed creation',2,'The Factory still owns the writer when the report fails.',['Create','Fail initialization','End Operation']],
+ ['Early return',2,'The using block ends before the Operation.',['Create','Finish initialization','Return early','End Operation']],
+ ['Invalid input',2,'Reject missing, foreign and expired Operations.',['Omit Operation','Foreign Operation','End Operation','Create']],
+ ['Expired borrow',2,'The Transaction ends first. Check access and cleanup separately.',['Create','Finish initialization','End Transaction','Use','End Operation','Release','End Operation']]
+]
+let model,walk,index
+function render(){
+  el('kind').selectedIndex=model.kind
+  el('state').replaceChildren()
+  for(const key of ['operation','transaction','result','writer','owner']){
+    const cell=document.createElement('div')
+    const term=document.createElement('dt'),value=document.createElement('dd')
+    term.textContent=key==='owner'?'Result owner':key[0].toUpperCase()+key.slice(1)
+    value.textContent=model[key];cell.append(term,value);el('state').append(cell)
+  }
+  el('event').textContent=model.message
+  el('tabs').replaceChildren();el('steps').replaceChildren()
+  cases.forEach(([name],i)=>button('tabs',name,()=>start(i),walk===i))
+  el('hint').textContent=walk===null?'Choose a walkthrough to restart.':cases[walk][2]
+  if(walk!==null){
+    const sequence=cases[walk][3]
+    sequence.forEach((a,i)=>{
+      const b=button('steps',(i<index?'✓ ':i+1+'. ')+a,()=>{index++;run(a)})
+      b.disabled=i!==index
+      if(i===index)b.id='next'
+    })
+    if(index===sequence.length)button('steps','Replay',()=>start(walk))
+  }
+}
+function run(a){model.message=model.act(a);render()}
+function start(i){walk=i;index=0;model=new Trial(cases[i][1]);render()}
+el('kind').onchange=()=>{walk=null;model=new Trial(el('kind').selectedIndex);render()}
+for(const a of ['Create','Omit Operation','Foreign Operation','Finish initialization','Fail initialization','Use','Release','Return early','End Transaction','End Operation','Reset'])
+  button('actions',a,()=>{walk=null;run(a)})
+variant(0);start(5)
+</script></html>

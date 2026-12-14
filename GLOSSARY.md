@@ -152,6 +152,9 @@ The identity snapshot, shared state and resources owned by one WebSocket connect
 **Worker**:
 The part of an **Application** that coordinates the execution of **Job Handlers**, **Message Handlers**, **Event Handlers** and **Scheduled Tasks** independently of HTTP.
 
+**Isolation Pool**:
+A group of reusable runtimes that a **Worker** assigns to selected handlers and **Scheduled Tasks**. Each runtime owns its own **Application** and runs one attempt at a time.
+
 **Execution Permit**:
 The share of a **Worker**’s execution capacity held by one admitted attempt until its **Operation** finishes cleanup. Delivery settlement can continue after the permit is released.
 

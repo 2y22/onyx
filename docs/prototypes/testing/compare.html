@@ -1,0 +1,87 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Onyx · Test API prototype</title>
+<style>
+body{max-width:1180px;margin:auto;padding:3vw;background:#f6f7f4;color:#172921;font:16px/1.5 system-ui}
+h1,h2{letter-spacing:-.035em;margin:10px 0}small,strong{color:#006954}
+main{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:24px}
+section,pre{background:white;border:1px solid #d7dfda;padding:16px;border-radius:10px}
+pre{overflow:auto;font:14px/1.6 monospace;max-height:74vh;margin-top:0}
+button{font:inherit;padding:6px 12px;margin:3px;border:1px solid #99b6ac;border-radius:6px;background:white;cursor:pointer}
+button:hover,button[aria-pressed=true],#next{background:#006954;color:white}
+nav{margin:18px 0}output{display:block;white-space:pre-line;background:#eaf4ef;padding:14px;margin:14px 0}
+@media(max-width:850px){main{display:flex;flex-direction:column-reverse}pre{max-height:none}}
+</style>
+<small>ONYX / THROWAWAY PROTOTYPE</small>
+<h1>Where should a test declare its dependencies?</h1>
+Compare setup inside each test with a named fixture. Follow two isolated applications through a retry, a rejected substitution or a cleanup failure. This simulates lifecycle behavior. The TypeScript samples are editor examples.
+<nav id="variants"></nav>
+<main><pre id="source"></pre>
+<section><strong id="feedback"></strong>
+<p>Both versions narrow the response by status. Open either sample in an editor to see TS2345 on its last line. The proposed Onyx diagnostic adds the Binding name and remedy.</p>
+<h2>Walk through a case</h2><div id="cases"></div>
+<p id="hint"></p><button id="next"></button>
+<output id="state" aria-live="polite"></output>
+<h2>Try any action</h2><div id="actions"></div>
+<p>Example assumptions • Creating a user queues a welcome job. Its first retry waits one second. Each Shop gets a fresh clock, queue and Inbox. The smaller Users test lends its Inbox to the app and releases it last.</p>
+</section></main>
+<script>
+const scenarios=[
+ ["Retry","Only the first application's clock moves.",[0,1,2,3,4,5]],
+ ["Invalid setup","Reject a shared instance before starting anything.",[6]],
+ ["Two failures","Retain the assertion failure when disposal also fails.",[0,7,8]]
+]
+const labels=["Start A","Start B","Fail A’s first job","Advance A by 1s","Drain A","Close both","Try Scoped instance","Fail assertion","Fail A cleanup","Reset"]
+const initial=()=>({a:"idle",b:"idle",ms:0,attempts:0,job:"none",errors:[],note:"Ready"})
+function step(old,i,site){
+ const s={...old,errors:[...old.errors]}, live=s.a==="running"
+ s.note="Action unavailable in this state."
+ if(i===9)return initial()
+ if(i<=1){
+   const k=i===0?"a":"b"
+   if(s[k]==="idle"){s[k]="running";s.note="Fresh Shop "+k.toUpperCase()+" owns its Inbox."}
+ }
+ if(i===2&&live&&!s.attempts){s.attempts=1;s.job="waiting";s.due=s.ms+1000;s.note="Attempt 1 cleaned up. Retry due at "+s.due+" ms."}
+ if(i===3&&live){s.ms+=1000;s.note="Time advanced. No jobs ran."}
+ if(i===4&&live&&s.job==="waiting"){
+   if(s.ms>=s.due){s.attempts++;s.job="sent";s.note="Retry completed in a fresh Operation."}
+   else s.note="Retry is not due."
+ }
+ if(i===5||i===8&&live){
+   if(live)s.a=i===8?"cleanup failed":"disposed"
+   if(s.b==="running")s.b="disposed"
+   if(s.job==="waiting")s.job="cancelled"
+   if(i===8)s.errors.push("Cleanup · Shop A → Inbox disposal failed")
+   s.note="Cleanup finished for all started apps."
+ }
+ if(i===6)s.note=site+" · Users.welcome is Scoped. Existing instances require Singleton. Supply a replacement class. No new app started."
+ if(i===7&&live){s.errors.push("Assertion · POST /users expected 201, received 409");s.note="Test failed. Cleanup still runs."}
+ return s
+}
+</script>
+<script>
+const samples=["// A · Arrange beside the assertion\nimport { test, expect } from \"bun:test\"\nimport { Sandbox, UsersModule, BillingModule, FakeBilling, Shop, Welcome, Inbox } from \"./model\"\n\ntest(\"welcome\", () => {\n  using inbox = new Inbox()\n  new Welcome(inbox).run(\"a@example.org\")\n  expect(inbox.messages).toHaveLength(1)\n})\n\ntest(\"users and required dependencies\", async () => {\n  using inbox = new Inbox()\n  await using app = await Sandbox.for(UsersModule)\n    .provide(UsersModule.mail, inbox)\n    .start()\n  const result = await app.client.users.createUser({email:\"a@example.org\"})\n  expect(result.status).toBe(201)\n  if (result.status === 201) expect(result.body.id).toBeDefined()\n  const invalid = new Request(\"http://test/users\", {\n    method:\"POST\", headers:{\"content-type\":\"application/json\"}, body:\"{\"\n  })\n  expect((await app.raw(invalid)).status).toBe(400)\n})\n\nfor (const email of [\"a@example.org\", \"b@example.org\"]) {\n  test.concurrent(email, async () => {\n    await using app = await Sandbox.for(Shop)\n      .replace(UsersModule.mail, Inbox)\n      .swap(BillingModule, FakeBilling)\n      .start()\n    app.jobs.failNext(\"welcome\")\n    await app.client.users.createUser({email})\n    await app.jobs.drainReady()\n    expect(app.jobs.attempts(\"welcome\")).toBe(1)\n    app.clock.advanceBy(1000)\n    await app.jobs.drainReady()\n    expect(app.jobs.attempts(\"welcome\")).toBe(2)\n  })\n}\n\n// Invalid · the test owns instances, but Scoped services belong to Operations\nSandbox.for(UsersModule).provide(UsersModule.welcome, new Welcome(new Inbox()))\n","// B · Name the setup and reuse its declaration\nimport { test, expect } from \"bun:test\"\nimport { Fixture, Replace, UsersModule, BillingModule, FakeBilling, Shop, Welcome, Inbox } from \"./model\"\n\ntest(\"welcome\", () => {\n  using inbox = new Inbox()\n  new Welcome(inbox).run(\"a@example.org\")\n  expect(inbox.messages).toHaveLength(1)\n})\n\nclass UsersFixture extends Fixture {\n  readonly root = UsersModule\n  readonly substitutions\n  constructor(inbox: Inbox) {\n    super()\n    this.substitutions = [Replace.instance(UsersModule.mail, inbox)]\n  }\n}\n\nclass ShopFixture extends Fixture {\n  readonly root = Shop\n  readonly substitutions = [\n    Replace.binding(UsersModule.mail, Inbox),\n    Replace.module(BillingModule, FakeBilling)\n  ]\n}\n\ntest(\"users and required dependencies\", async () => {\n  using inbox = new Inbox()\n  await using app = await new UsersFixture(inbox).start()\n  const result = await app.client.users.createUser({email:\"a@example.org\"})\n  expect(result.status).toBe(201)\n  if (result.status === 201) expect(result.body.id).toBeDefined()\n  const invalid = new Request(\"http://test/users\", {\n    method:\"POST\", headers:{\"content-type\":\"application/json\"}, body:\"{\"\n  })\n  expect((await app.raw(invalid)).status).toBe(400)\n})\n\nfor (const email of [\"a@example.org\", \"b@example.org\"]) {\n  test.concurrent(email, async () => {\n    await using app = await new ShopFixture().start()\n    app.jobs.failNext(\"welcome\")\n    await app.client.users.createUser({email})\n    await app.jobs.drainReady()\n    expect(app.jobs.attempts(\"welcome\")).toBe(1)\n    app.clock.advanceBy(1000)\n    await app.jobs.drainReady()\n    expect(app.jobs.attempts(\"welcome\")).toBe(2)\n  })\n}\n\n// Invalid · the test owns instances, but Scoped services belong to Operations\nReplace.instance(UsersModule.welcome, new Welcome(new Inbox()))\n"]
+const el=id=>document.getElementById(id)
+let variant=0,which=0,index=0,s=initial()
+function buttons(id,names,fn,selected){
+ el(id).replaceChildren(...names.map((name,i)=>{
+ const b=document.createElement("button");b.textContent=name;b.onclick=()=>fn(i)
+ if(selected!==undefined)b.setAttribute("aria-pressed",String(i===selected))
+ return b}))
+}
+function reset(i){which=i;index=0;s=initial();render()}
+function act(i){s=step(s,i,variant?"fixture.ts:54 · Replace.instance":"inline.ts:42 · Sandbox.provide");render()}
+function render(){
+ buttons("variants",["Inline sandbox","Named fixture"],i=>{variant=i;render()},variant)
+ el("source").textContent=samples[variant]
+ el("feedback").textContent=variant?"Jump to the fixture for substitutions. Fix shared setup at one declaration.":"See the replacement at the test site. Repeated setup can drift."
+ buttons("cases",scenarios.map(x=>x[0]),reset,which)
+ const [,hint,steps]=scenarios[which]
+ el("hint").textContent=hint
+ const i=steps[index]
+ el("next").textContent=i===undefined?"Replay":(index+1)+" / "+steps.length+" · "+labels[i]
+ el("next").onclick=()=>{if(i===undefined)return reset(which);index++;act(i)}
+ el("state").textContent=["A · "+s.a+" · "+s.ms+" ms · "+s.attempts+" attempts · "+s.job,"B · "+s.b+" · 0 ms · 0 attempts","",s.note,...s.errors].join("\n")
+ buttons("actions",labels,i=>{index=steps.length;act(i)})
+}
+render()
+</script>

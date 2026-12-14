@@ -115,6 +115,15 @@ The information a **Scheduled Task** receives about one attempt, including when 
 **Operation**:
 One execution of work within an **Application**, such as handling an HTTP request or a WebSocket message, processing a job attempt or running a **Scheduled Task**.
 
+**Application Error**:
+An expected business failure that a service returns as part of a **Result**. Its internal code identifies the failure within the **Application** independently of what a client may see.
+
+**Result**:
+The outcome of a service call that can produce an **Application Error**. It represents either success, with or without a value, or one of the declared business failures.
+
+**Error Mapper**:
+A participant that translates an **Application Error** into an HTTP response, an RPC outcome or a **Worker** decision for one attempt.
+
 **Repository**:
 An application-defined **Dependency Contract** for reading or writing domain data. Its implementation determines how the data is stored.
 

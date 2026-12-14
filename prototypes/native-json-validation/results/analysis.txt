@@ -1,0 +1,17 @@
+adjusted alpha = 0.05/16; bootstrap percentile intervals over paired repetitions
+
+payload    ts rps (median)  lang  rps change [adjusted CI]          gate ≥+10%   p99 change [adjusted CI]       gate ≤-15%   errors
+single          76927       rust    +5.0% [-1.8%, +14.0%]             fail           -3.7% [-11.5%, +6.4%]        fail         none  (n=8)
+single          76927       zig     +3.9% [+0.4%, +10.9%]             fail           -3.2% [-9.1%, +2.4%]         fail         none  (n=8)
+batch10         51331       rust   +19.2% [+17.0%, +22.1%]            PASS          -17.4% [-21.7%, -13.6%]       fail         none  (n=8)
+batch10         51331       zig    +16.3% [+11.7%, +22.3%]            PASS          -15.6% [-21.6%, -8.7%]        fail         none  (n=8)
+batch100        12611       rust   +51.9% [+45.1%, +59.5%]            PASS          -35.1% [-39.5%, -30.6%]       PASS         none  (n=8)
+batch100        12611       zig    +39.5% [+29.4%, +52.1%]            PASS          -28.7% [-36.8%, -20.6%]       PASS         none  (n=8)
+batch1000        1233       rust   +85.7% [+76.3%, +99.4%]            PASS          -47.8% [-52.6%, -44.0%]       PASS         none  (n=8)
+batch1000        1233       zig    +70.3% [+54.9%, +89.0%]            PASS          -42.7% [-51.6%, -30.8%]       PASS         none  (n=8)
+
+rust vs zig (rps, paired):
+single     rust vs zig +1.0% [-4.9%, +5.3%]
+batch10    rust vs zig +2.4% [-1.6%, +6.3%]
+batch100   rust vs zig +8.9% [+3.8%, +14.8%]
+batch1000  rust vs zig +9.0% [+0.2%, +24.3%]

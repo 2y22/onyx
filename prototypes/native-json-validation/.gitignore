@@ -1,0 +1,5 @@
+rust/target/
+zig/zig-out/
+zig/.zig-cache/
+.oha-path
+.zig-path

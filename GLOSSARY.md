@@ -157,13 +157,23 @@ An explicitly registered component that finds the events after a **Resume Positi
 An application-defined event that tells a client some events it requested are no longer available. Onyx never skips undeliverable events silently.
 
 **Send Buffer**:
-The bounded queue of serialized events waiting to be written to one **SSE Subscription**. Its overflow policy decides what happens when a slow client falls behind.
+The bounded queue of serialized output waiting to be written to one **SSE Subscription** or WebSocket connection. Its overflow policy decides what happens when a slow client falls behind.
 
 **Broadcast**:
-A producer that sends each event to many **SSE Subscriptions**, serializing it once and filling each subscriber's own **Send Buffer**. A slow subscriber cannot stall the others.
+A producer that sends each event or message to many **SSE Subscriptions** or WebSocket connections, serializing it once and filling each subscriber's own **Send Buffer**. A slow subscriber cannot stall the others.
 
 **Connection Context**:
 The identity snapshot, shared state and resources owned by one WebSocket connection. The open, message and close handlers each run in a separate **Operation** and share the same **Connection Context**.
+
+**Inbound Queue**:
+The bounded queue of complete WebSocket messages that one connection has received but not yet admitted as **Operations**. When it is full, Onyx stops reading from the connection instead of dropping messages.
+
+**Message Size Limit**:
+The largest complete WebSocket message a connection accepts. A larger message closes the connection.
+
+**Message Protocol**:
+An optional typed envelope negotiated for a WebSocket connection. It adds correlation, per-message cancellation and typed replies and errors to raw messages.
+_Avoid_: RPC envelope
 
 **Worker**:
 The part of an **Application** that coordinates the execution of **Job Handlers**, **Message Handlers**, **Event Handlers** and **Scheduled Tasks** independently of HTTP.

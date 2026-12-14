@@ -197,8 +197,20 @@ An explicit attempt to process a **Dead Letter** again for the affected consumer
 **Scheduled Task**:
 A class registered by a **Module** to perform work when a schedule makes it eligible. Each execution attempt is a separate **Operation**.
 
+**Coordinated Schedule**:
+A schedule whose replicas share responsibility for claiming **Schedule Occurrences** and enforcing overlap rules.
+
+**Schedule Revision**:
+A version of a schedule’s definition that preserves the schedule’s identity and history.
+
+**Schedule Occurrence**:
+One intended run of a **Scheduled Task** at a particular instant. All attempts for that run share the same **Occurrence ID**.
+
+**Occurrence ID**:
+The stable identifier of a **Schedule Occurrence**, determined by the schedule’s identity and intended execution instant.
+
 **Schedule Context**:
-The information a **Scheduled Task** receives about one attempt, including when it was scheduled, when it started and its cancellation signal.
+The information a **Scheduled Task** receives about one attempt, including its **Occurrence ID**, **Schedule Revision**, attempt number, execution reason, scheduled and actual start times, and cancellation signal.
 
 **Operation**:
 One execution of work within an **Application**, such as handling an HTTP request or a WebSocket message, processing a job attempt or running a **Scheduled Task**.

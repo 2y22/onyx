@@ -79,6 +79,18 @@ The declaration of which inputs an **Endpoint** accepts, where each comes from i
 **Response Contract**:
 The declaration of what an **Endpoint** promises to return to a client. For an object, it defines which fields the client can see.
 
+**Wire Name**:
+The external name of a contract field in input, output and validation paths. It can differ from the name the **Application** uses.
+
+**Field Constraint**:
+A rule that limits which values a contract field accepts without changing those values.
+
+**Contract Conversion**:
+An explicit mapping between a field’s external representation and the value the **Application** uses. A contract can require decoding, encoding or both.
+
+**Validation Error**:
+A failure to satisfy a contract, identified by its source, field path and stable code. The path uses **Wire Names** and collection indices.
+
 **Representation**:
 The selected form of a resource that an HTTP response describes or delivers, including its media type, content encoding and associated metadata.
 

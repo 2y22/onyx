@@ -219,6 +219,18 @@ A renewable, time-limited claim that gives one **Worker** the right to record th
 **Dead-lettered Outbox Entry**:
 A **Transactional Outbox** entry set aside after a permanent failure or exhausted retries. It remains available for inspection, replay or explicit discard.
 
+**Distributed Lock**:
+A coordination contract for work that can tolerate overlapping attempts if a previous holder continues after losing ownership.
+
+**Fenced Lock**:
+A coordination contract under which the protected resource rejects writes carrying a **Fencing Token** older than the highest one it has accepted for that key.
+
+**Fencing Token**:
+A value that strictly increases with each successful acquisition of a **Fenced Lock** for the same key.
+
+**Lock Handle**:
+A caller-owned claim from one successful acquisition of a **Distributed Lock** or **Fenced Lock**. Release or loss of ownership permanently invalidates it.
+
 **Lifetime**:
 The rule that determines when an instance of a **Binding**, **Endpoint**, **Job Handler** or **Scheduled Task** is shared or reused.
 

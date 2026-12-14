@@ -97,6 +97,20 @@ An explicit mapping between a field’s external representation and the value th
 **Validation Error**:
 A failure to satisfy a contract, identified by its source, field path and stable code. The path uses **Wire Names** and collection indices.
 
+**API Description**:
+The machine-readable description of an **Application**’s HTTP **Endpoints**, generated from its **Request Contracts**, **Response Contracts** and declared outcomes.
+_Avoid_: Spec, schema, Swagger
+
+**Description Fidelity**:
+How exactly an **API Description** expresses a contract rule: exact, approximate or opaque. An **API Description** never rejects a value the **Application** accepts.
+
+**Fidelity Report**:
+The list of rules, outcomes and headers that an **API Description** expresses only approximately, opaquely or not at all, each traced to its source.
+
+**Generated Client**:
+Consumer code generated from an **Application** that calls its **Endpoints** and returns their declared outcomes as typed values.
+_Avoid_: SDK
+
 **Representation**:
 The selected form of a resource that an HTTP response describes or delivers, including its media type, content encoding and associated metadata.
 

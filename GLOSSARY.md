@@ -114,6 +114,12 @@ The list of rules, outcomes and headers that an **API Description** expresses on
 Consumer code generated from an **Application** that calls its **Endpoints** and returns their declared outcomes as typed values.
 _Avoid_: SDK
 
+**Outbound Call**:
+One request by an **Application** to an external HTTP service. It has one outcome and shares its time budget across all **Outbound Attempts**, including the waits between them.
+
+**Outbound Attempt**:
+One effort to send an **Outbound Call** and receive its response. A retry starts another attempt, while an open circuit can reject the call before its first attempt.
+
 **Representation**:
 The selected form of a resource that an HTTP response describes or delivers, including its media type, content encoding and associated metadata.
 

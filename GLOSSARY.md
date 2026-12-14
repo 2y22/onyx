@@ -146,6 +146,22 @@ The total storage an **Application** allows for **Uploaded Files** held across a
 **SSE Subscription**:
 A single streaming HTTP **Operation** that delivers server-sent events to a client. Reconnecting starts a new **Operation**, even when delivery resumes from a previous event.
 
+**Resume Position**:
+The opaque, typed point in an **SSE Subscription**'s events after which a reconnecting client asks delivery to continue. It identifies a position, never grants access.
+_Avoid_: Cursor, last event ID
+
+**Replay Source**:
+An explicitly registered component that finds the events after a **Resume Position**. It reports whether delivery resumed without loss, resumed after a **Gap Event** or was rejected.
+
+**Gap Event**:
+An application-defined event that tells a client some events it requested are no longer available. Onyx never skips undeliverable events silently.
+
+**Send Buffer**:
+The bounded queue of serialized events waiting to be written to one **SSE Subscription**. Its overflow policy decides what happens when a slow client falls behind.
+
+**Broadcast**:
+A producer that sends each event to many **SSE Subscriptions**, serializing it once and filling each subscriber's own **Send Buffer**. A slow subscriber cannot stall the others.
+
 **Connection Context**:
 The identity snapshot, shared state and resources owned by one WebSocket connection. The open, message and close handlers each run in a separate **Operation** and share the same **Connection Context**.
 

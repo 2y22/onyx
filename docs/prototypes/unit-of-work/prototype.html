@@ -1,0 +1,123 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Checkout · Unit of Work prototype</title>
+<style>
+body{max-width:980px;margin:4vh auto;padding:0 18px;font:16px/1.45 system-ui;color:#203139;background:#f6f8f7}
+h1,h2,p{margin:.5em 0}h2{font-size:19px}small,strong{color:#08685c}section,article{background:white;border:1px solid #d6e0dc;border-radius:12px;padding:15px;margin:10px 0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px}
+button{font:inherit;font-size:14px;background:white;border:1px solid #baccc6;border-radius:6px;padding:7px 10px;margin:3px;cursor:pointer}
+button:hover,button.active{background:#08685c;color:white}button:disabled{opacity:.5;cursor:default}
+dl{display:grid;grid-template-columns:40% auto;margin:8px 0;font-size:14px}dt,dd{margin:0;padding:5px;border-bottom:1px solid #edf1ee}
+pre{overflow:auto;background:#edf3f0;padding:12px}article p{min-height:3em;color:#08685c}
+</style>
+<small>ONYX / THROWAWAY PROTOTYPE</small>
+<h1>Who sees an amended order?</h1>
+<p>Should two Repositories share the same order during one checkout attempt? Change a draft order’s delivery speed and compare what the next reader sees, what reaches the database and what survives a retry.</p>
+<main id="cards"></main>
+<section><strong>Try any action</strong><div id="free"></div></section>
+<section><strong>Guided checkouts</strong><div id="tabs"></div><p id="hint"></p><div id="steps"></div></section>
+<details open><summary>Standalone and managed Bun examples · proposed API</summary>
+<pre>
+// Standalone — wire both Repositories to the same session
+const shop = Shop.open(pool, [OrderMap, InventoryMap, OutboxMap])
+const orders = new Orders(shop.session)
+const shipping = new ShippingService(shop.transactions, new Quote(new ShippingOrders(shop.session)))
+const checkout = new Checkout(orders, shipping, new Inventory(shop.session), new Outbox(shop.session))
+await shop.transactions.start(checkout, id)
+
+// Managed — the database Module exports a Scoped manager and session.
+// Onyx injects the same work classes and Repository dependencies.
+class OrderService {
+  constructor(private tx: ShopTransactions, private checkout: Checkout) {}
+  place(id: OrderId) { return this.tx.start(this.checkout, id) }
+}
+
+// Both hosts. Omit the flag and call orders.update(order) for explicit writes.
+class Checkout extends TransactionWork&lt;OrderId, Receipt&gt; {
+  readonly unitOfWork = true
+  // Constructor dependencies as above
+  async execute(attempt: Attempt, id: OrderId) {
+    const order = await this.orders.byId(id)
+    order.expedite()
+    // Explicit variant only — await this.orders.update(order)
+    const quote = await this.shipping.quote(id) // joins Quote, reads by key
+    await this.inventory.reserveOrThrow(order.sku) // conditional SQL
+    await this.outbox.add(order.placed(quote))
+    return new Receipt(id, quote) // owner flushes before commit
+  }
+}
+</pre>
+<p>In-memory illustration. Saving stages an explicit update or flushes changed fields. The joined read uses a primary key. A database read shows staged rows. A rival checkout uses a separate copy and competes for the last item. Commit simulates a version check and conditional reservation. Free play lets you omit business steps.</p>
+</details>
+<script>
+class CheckoutModel {
+  constructor(){this.version=1;this.speed='standard';this.stock=1;this.events=0;this.serial=0;this.attempt=0;this.start()}
+  read(){return {id:++this.serial,speed:this.row}}
+  start(){this.attempt++;this.active=true;this.base=this.version;this.row=this.speed;this.updated=false;this.order=this.read();this.joined=null;this.reserved=false;this.note='Draft loaded.'}
+  save(){this.updated=true;this.row=this.order.speed}
+  end(note){this.active=false;this.joined=this.order=null;this.row=null;this.reserved=false;this.note=note}
+  act(action){
+    if(!this.active){this.note='Attempt closed. Reset to start again.';return}
+    switch(action){
+      case 'edit':this.order.speed='express';this.note='Edited the checkout copy.';break
+      case 'join':this.joined=this.lookup();this.note='Shipping read '+this.joined.speed+' delivery.';break
+      case 'save':this.save();if(this.updated && this.base!==this.version)return this.end('Conflict on update. Rolled back.');this.note='Flush complete. Nothing committed.';break
+      case 'inspect':this.note='Database sees '+this.row+' in this attempt.';break
+      case 'reserve':
+        if(!this.stock)return this.end('Sold out. Rolled back.')
+        this.reserved=true;this.note='Staged the last unit and one outbox message.';break
+      case 'rival':
+        if(!this.stock){this.note='Already sold out.';break}
+        this.stock=0;this.events++;this.version++;this.speed='pickup'
+        this.note='Another Operation committed pickup with copy '+(++this.serial)+'.';break
+      case 'retry':
+        if(this.attempt>=3)return this.end('Retry limit reached. Rolled back.')
+        this.end();this.start();this.note='Transient failure. Reloaded a fresh copy for replay.';break
+      case 'abort':return this.end('Joined work failed. Owner rolled back.')
+      case 'commit':
+        this.beforeCommit()
+        if(this.base!==this.version && (this.updated || this.reserved))return this.end('Conflict. No changes committed by this attempt.')
+        if(this.updated){this.speed=this.row;this.version++}
+        if(this.reserved){this.stock--;this.events++}
+        this.end('Owner committed.');break
+    }
+  }
+}
+class Explicit extends CheckoutModel {
+  lookup(){return this.read()}
+  beforeCommit(){}
+}
+class Tracked extends CheckoutModel {
+  start(){super.start();this.original=this.order.speed;this.scans=0}
+  lookup(){return this.order}
+  save(){this.scans++;if(this.original!==this.order.speed){super.save();this.original=this.row}}
+  beforeCommit(){this.save()}
+  end(note){super.end(note);this.original=null}
+}
+</script>
+<script>
+const actions={edit:'Expedite',join:'Shipping reads order',inspect:'Read staged row',save:'Update / flush',reserve:'Reserve + enqueue',commit:'Owner commits',abort:'Joined work fails',retry:'Retry after failure',rival:'Rival buys last unit'}
+const guides=[
+ ['Joined read','Shipping looks up the order before either side saves it. Watch the copy numbers.', 'edit join inspect save join reserve commit'],
+ ['Missed update','Skip the explicit update. Only one side persists express delivery.', 'edit join reserve commit'],
+ ['Rollback','Even a flushed order disappears on rollback.', 'edit save reserve abort'],
+ ['Replay','Watch the old copies and staged changes disappear. Replay the business steps.', 'edit join save reserve retry edit save reserve commit'],
+ ['Last unit','A rival commits before this checkout reserves stock. The stale write must fail.', 'edit join rival save']]
+let models,selected,step
+function button(parent,label,run,active=false,disabled=false){
+ const b=document.createElement('button');b.textContent=label;b.onclick=run;b.disabled=disabled;if(active)b.className='active';parent.append(b)
+}
+function reset(i=-1){models=[new Explicit(),new Tracked()];selected=i;step=0;render()}
+function run(k,guided){models.forEach(m=>m.act(k));if(guided)step++;else selected=-1;render()}
+function copy(o){return o?'Copy '+o.id+' · '+o.speed:'—'}
+function render(){
+ cards.innerHTML=models.map((m,i)=> {
+ const rows={'Attempt':m.attempt+(m.active?' · open':' · closed'),'Checkout':copy(m.order),'Shipping':copy(m.joined),'Tracking':i?((m.active?'1 entry · baseline '+m.original:'0 entries')+' · '+m.scans+' scans'):'No entries or scans','Staged delivery':m.row??'—','Staged items':m.reserved?'1 unit + 1 message':'—','Committed order':m.speed+' · v'+m.version,'Stock left':m.stock,'Outbox messages':m.events}
+ return '<article><h2>'+['Explicit writes','Opt-in tracking'][i]+'</h2><dl>'+Object.entries(rows).map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl><p>'+m.note+'</p></article>'
+ }).join('')
+ tabs.replaceChildren();steps.replaceChildren();guides.forEach(([name],i)=>button(tabs,name,()=>reset(i),selected===i))
+ hint.textContent=guides[selected]?.[1]??'Choose a walkthrough to reset both checkouts.'
+ guides[selected]?.[2].split(' ').forEach((k,i)=>button(steps,(i+1)+'. '+actions[k],()=>run(k,true),step===i,step!==i))
+}
+button(free,'Reset',()=>reset());for(const [k,v] of Object.entries(actions))button(free,v,()=>run(k,false))
+reset(0)
+</script>

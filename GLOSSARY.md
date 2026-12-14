@@ -199,7 +199,25 @@ The state of a **Transaction** that can no longer commit. When a participant req
 An outcome in which Onyx cannot determine whether the database committed a **Transaction**.
 
 **Transactional Outbox**:
-A durable record of messages awaiting delivery, written in the same **Transaction** as the changes they describe.
+A durable record of messages awaiting publication, written in the same **Transaction** as the changes they describe.
+
+**Message ID**:
+The identity of one logical message across publication attempts and redeliveries. Each attempt has its own **Operation ID**.
+
+**Transactional Inbox**:
+A durable record of each **Message ID** a particular consumer has processed, committed in the same **Transaction** as that consumer’s database changes.
+
+**Ordering Key**:
+An application-selected value that groups messages requiring ordered publication to a destination, such as all events for one order.
+
+**Publication Sequence Number**:
+The position of a message in the publication order for one destination and **Ordering Key**. Retries and replay preserve that position.
+
+**Publication Lease**:
+A renewable, time-limited claim that gives one **Worker** the right to record the publication outcome of a **Transactional Outbox** entry.
+
+**Dead-lettered Outbox Entry**:
+A **Transactional Outbox** entry set aside after a permanent failure or exhausted retries. It remains available for inspection, replay or explicit discard.
 
 **Lifetime**:
 The rule that determines when an instance of a **Binding**, **Endpoint**, **Job Handler** or **Scheduled Task** is shared or reused.

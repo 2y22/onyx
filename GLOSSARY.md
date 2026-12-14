@@ -258,6 +258,28 @@ An exact combination of Bun, **Core**, compiler, CLI and **First-party Package**
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 
+**Email Message**:
+An immutable description of one email, including its sender, recipients, content, headers and attachments.
+
+**Mailer**:
+An independently configured sender that submits an **Email Message** through one provider.
+
+**Submission Outcome**:
+The result of asking a **Mailer** to submit an **Email Message**. It records acceptance with a **Submission Receipt**, definite rejection or an **Indeterminate Submission**.
+
+**Submission Receipt**:
+Confirmation that an email provider accepted responsibility for an **Email Message** for at least one recipient. It preserves any reported recipient rejections and does not establish delivery.
+_Avoid_: Delivery receipt
+
+**Indeterminate Submission**:
+An attempt to submit an **Email Message** where the caller cannot tell whether the provider accepted it. Repeating the attempt may send a duplicate.
+
+**Email Event**:
+A provider report about an **Email Message**, such as a delivery, bounce or complaint. Reports may arrive more than once or out of order.
+
+**Test Mailbox**:
+An isolated record of email submissions and simulated provider behavior within one **Test Application**.
+
 **Object Store**:
 A single storage location exposed through one **Binding**. Each stored object has an **Object Key** within that location.
 

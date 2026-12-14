@@ -1,0 +1,263 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onyx · Transaction prototype</title>
+<style>
+body{max-width:960px;margin:4vh auto;padding:0 18px;color:#182f31;background:#f6f8f7;font:16px/1.45 system-ui}
+h1,h2,p{margin:.6em 0}small,strong{color:#006858}section,details{background:white;border:1px solid #d6e1df;border-radius:12px;padding:18px;margin:16px 0}
+button{font:inherit;font-size:14px;padding:7px 11px;margin:3px;border-radius:7px;border:1px solid #aac4bd;background:white;cursor:pointer}
+button:hover,button[aria-pressed=true],#next{background:#006858;color:white}button:disabled{opacity:.55}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}dt{font-size:13px;color:#456560}dd{margin:0;font-weight:600}
+pre{overflow:auto;font:14px/1.55 monospace;background:#eff5f3;padding:12px}summary{cursor:pointer;font-weight:bold}
+</style>
+<small>ONYX / THROWAWAY PROTOTYPE · IN MEMORY</small>
+<h1>Who can commit an order?</h1>
+<p>Compare an inline transaction with a named class. Can Orders mistake a rejected reservation for success? Try overlapping work on one Operation and watch what survives each attempt. Both APIs use the same simulation.</p>
+<section><div id="tabs"></div><p id="intro"></p><button id="next"></button><button id="reset">Restart</button>
+<dl id="state"></dl><strong id="message" aria-live="polite"></strong>
+<details><summary>Action history</summary><ol id="log"></ol></details></section>
+<h2>Try any action</h2><div id="actions"></div>
+<h2>Compare the service code</h2>
+<p>Illustrative TypeScript. Choose the boundary style. The same Inventory service, sessions and wiring apply to both.</p>
+<div id="variants"></div>
+<pre id="example"></pre>
+<template id="inline">
+class OrderService {
+  constructor(private tx: ShopTransactions, private inventory: InventoryService,
+              private orders: OrderRepository) {}
+
+  place(order: Order): Promise&lt;Result&lt;Order, SoldOut>> {
+    return this.tx.start({ timeoutMs: 800, replaySafe: true, maxAttempts: 2 },
+      async attempt => {
+        const stock = await this.inventory.reserve(order.sku)
+        if (stock.isFailure()) return attempt.rollback(stock)
+        await this.orders.insert(order)
+        attempt.afterCommit(new RefreshOrderCache(order.id))
+        return Result.success(order)
+      })
+  }
+}
+</template>
+<template id="named">
+class OrderService {
+  constructor(private tx: ShopTransactions, private work: PlaceOrder) {}
+
+  place(order: Order) {
+    return this.tx.start(this.work, order)
+  }
+}
+
+// Register as Scoped. All attempt-local state stays inside execute.
+class PlaceOrder extends TransactionWork&lt;Order, Result&lt;Order, SoldOut>> {
+  readonly timeoutMs = 800
+  readonly replaySafe = true
+  readonly maxAttempts = 2
+
+  constructor(private inventory: InventoryService, private orders: OrderRepository) {
+    super()
+  }
+
+  async execute(attempt: Attempt, order: Order): Promise&lt;Result&lt;Order, SoldOut>> {
+    const stock = await this.inventory.reserve(order.sku)
+    if (stock.isFailure()) return attempt.rollback(stock)
+    await this.orders.insert(order)
+    attempt.afterCommit(new RefreshOrderCache(order.id))
+    return Result.success(order)
+  }
+}
+</template>
+<details open><summary>Inventory joins the owner</summary>
+<pre>
+class InventoryService {
+  constructor(private tx: ShopTransactions, private stock: StockRepository) {}
+
+  async reserve(sku: string): Promise&lt;Result&lt;void, SoldOut>> {
+    // Requires an active owner. A thrown error also marks it rollback-only.
+    using joined = this.tx.join()
+    if (!await this.stock.takeOne(sku))
+      return joined.rollback(Result.failure(new SoldOut(sku)))
+    joined.complete()
+    return Result.success()
+  }
+}
+
+class PgStockRepository extends StockRepository {
+  constructor(private db: ShopSession) { super() }
+
+  async takeOne(sku: string) {
+    const changed = await this.db.required().execute(
+      'UPDATE stock SET qty = qty - 1 WHERE sku = $1 AND qty > 0', [sku])
+    return changed.rowCount === 1
+  }
+}
+</pre>
+<p>Rollback marks the attempt immediately and returns the supplied value. Only an explicit owner rollback lets the owner return its chosen value after rollback. Otherwise normal completion of a rollback-only attempt throws RollbackOnlyException. Returning a Failure alone never requests rollback.</p></details>
+<details><summary>Create a user without a transaction</summary><pre>
+class UserService {
+  constructor(private users: UserRepository) {}
+
+  async create(email: string): Promise&lt;Result&lt;User, EmailTaken>> {
+    if (await this.users.exists(email))
+      return Result.failure(new EmailTaken())
+    try {
+      return Result.success(await this.users.insert(email))
+    } catch (error) {
+      if (error instanceof UniqueViolation &amp;&amp; error.constraint === 'users_email_key')
+        return Result.failure(new EmailTaken())
+      throw error
+    }
+  }
+}
+
+class PgUserRepository extends UserRepository {
+  constructor(private db: ShopSession) { super() }
+
+  async exists(email: string) {
+    return await this.db.optionalRow&lt;{id: string}>(
+      'SELECT id FROM users WHERE email = $1', [email]) !== undefined
+  }
+
+  insert(email: string) {
+    return this.db.one&lt;User>(
+      'INSERT INTO users(email) VALUES ($1) RETURNING id, email', [email])
+  }
+}
+</pre><p>Two Operations can pass the check. The unique constraint decides the race. Only its specific violation becomes EmailTaken.</p></details>
+<details><summary>Provider sessions and savepoints</summary><pre>
+abstract class ShopSession extends PostgresSession {}
+abstract class ShopTransactions extends TransactionManager&lt;ShopSession> {}
+
+// Inside an OrderRepository method, while the transaction is active
+const outcome = await this.db.savepoint(async point => {
+  const row = await point.session.optionalRow&lt;Discount>(
+    'DELETE FROM coupons WHERE code = $1 RETURNING amount', [code])
+  if (!row) return point.rollback(Result.failure(new CouponExpired()))
+  return Result.success(row)
+})
+</pre>
+<p>Reserve one exclusive queue slot for a savepoint. Enter only with an idle queue. Use only the supplied child session inside it. Reject shared-session calls while reserved to avoid deadlock or accidentally undoing sibling writes. Reject unsupported providers before entry. Local rollback restores only that slot. Failed restoration poisons the owner.</p>
+<p>The injected session is an Operation-scoped facade. It submits to the active attempt or borrows for an ordinary statement. Required views and savepoint views capture a generation, checked at submission and execution. Revoke them on exit, including replay. Never expose a managed connection. TypeScript alone cannot prevent retaining a reference.</p></details>
+<details><summary>Module wiring</summary><pre>
+class DatabaseModule extends Module {
+  configure(r: ModuleRegistry) {
+    r.service(ShopPool).singleton()
+    r.bind(ShopTransactions).to(PgShopTransactions).scoped().inject(ShopPool)
+    r.bind(ShopSession).to(PgShopSession).scoped().inject(ShopTransactions)
+    r.export(ShopTransactions)
+    r.export(ShopSession)
+  }
+}
+class InventoryModule extends Module {
+  configure(r: ModuleRegistry) {
+    r.from(DatabaseModule).import(ShopTransactions, ShopSession)
+    r.bind(StockRepository).to(PgStockRepository).scoped().inject(ShopSession)
+    r.service(InventoryService).scoped().inject(ShopTransactions, StockRepository)
+    r.export(InventoryService)
+  }
+}
+class OrdersModule extends Module {
+  configure(r: ModuleRegistry) {
+    r.from(DatabaseModule).import(ShopTransactions, ShopSession)
+    r.from(InventoryModule).import(InventoryService)
+    r.bind(OrderRepository).to(PgOrderRepository).scoped().inject(ShopSession)
+    r.service(OrderService).scoped().inject(ShopTransactions, InventoryService, OrderRepository)
+    // Named variant replaces the preceding line with these two registrations
+    // r.service(PlaceOrder).scoped().inject(InventoryService, OrderRepository)
+    // r.service(OrderService).scoped().inject(ShopTransactions, PlaceOrder)
+  }
+}
+class UsersModule extends Module {
+  configure(r: ModuleRegistry) {
+    r.from(DatabaseModule).import(ShopSession)
+    r.bind(UserRepository).to(PgUserRepository).scoped().inject(ShopSession)
+    r.service(UserService).scoped().inject(UserRepository)
+  }
+}
+</pre></details>
+<script>
+function initial(){return {phase:'Idle',attempt:0,queue:[],writes:[],hook:'None',view:'None',replay:false,point:false,reason:'',message:'Start an order.'}}
+function step(previous,a){
+ const s=structuredClone(previous)
+ const say=message=>({...s,message})
+ const active=s.phase==='Active'
+ const finish=(phase,msg)=>{
+   s.phase=phase;s.queue=[];s.point=false
+   if(s.view==='Live')s.view='Expired'
+   if(phase==='Rolled back')s.writes=[]
+   if(s.hook==='Pending')s.hook=phase==='Committed'?'Run once':'Discarded'
+   return say(msg)
+ }
+ if(a==='Use saved view')return say(s.view==='Live'&&active&&!s.point?'View valid for this attempt.':'Rejected before SQL. No usable view.')
+ if(a==='Start order'){
+   if(s.phase!=='Idle')return say('Rejected. This walkthrough permits one owner. Restart for a new order.')
+   s.phase='Active';s.attempt=1;return say('Orders owns the transaction.')
+ }
+ if(s.phase==='Rollback only'&&a==='Return success')return finish('Rolled back','RollbackOnlyException. The owner cannot report success.')
+ if((active||s.phase==='Rollback only')&&a==='Return explicit rollback')return finish('Rolled back','Owner explicitly rolled back and returned Failure(SoldOut).')
+ if(s.phase==='Committing'){
+   if(a==='Confirmation lost')return finish('Uncertain','Discard connection. No replay or cache refresh.')
+   if(a==='Confirm')return finish('Committed','Commit confirmed. Pending callbacks may run.')
+   return say('Commit began. Await confirmation even after cancellation.')
+ }
+ if(!active)return say('Action unavailable in this phase.')
+ if(a==='Deadline reached')return finish('Rolled back','Deadline expired before commit.')
+ if(s.point){
+   if(a==='Undo coupon'){s.point=false;return say('Coupon reverted. Earlier writes survive.')}
+   return say('Exclusive savepoint. Shared work rejected.')
+ }
+ if(a==='Enable replay'){if(s.queue.length||s.writes.length||s.attempt>1)return say('Declare replay safety before work.');s.replay=true;return say('At most two attempts within one deadline.')}
+ if(a==='Transient failure'){
+   if(!s.replay||s.attempt>=2)return finish('Rolled back','No retry available.')
+   return {...initial(),phase:'Active',attempt:2,replay:true,view:s.view==='None'?'None':'Expired',message:'First attempt rolled back. Run the entire service body again.'}
+ }
+ if(a==='Inventory rolls back'){s.phase='Rollback only';s.queue=[];return say('Inventory returned Failure(SoldOut). Ignoring it cannot restore commit eligibility.')}
+ if(a==='Save required view'){s.view='Live';return say('Bound to this attempt.')}
+ if(a==='Register refresh'){s.hook='Pending';return say('Wait for confirmed commit.')}
+ if(a==='Reserve stock'||a==='Insert order'){s.queue.push(a);return say('Queued on the same connection.')}
+ if(a==='Run next statement'){if(!s.queue.length)return say('Queue empty.');s.writes.push(s.queue.shift());return say('Statement staged.')}
+ if(s.queue.length)return say('Drain submitted statements first.')
+ if(a==='Try coupon'){s.point=true;return say('Coupon change staged inside savepoint.')}
+ if(a==='Return success'){s.phase='Committing';s.view=s.view==='Live'?'Expired':s.view;return say('Owner requested commit.')}
+ return say('Action unavailable in this phase.')
+}
+</script>
+<script>
+const paths=[
+ ['Joined rollback','Ignore Inventory’s failure and try to return success.','Start order','Inventory rolls back','Return success'],
+ ['Typed failure','Propagate the failure with an explicit owner rollback.','Start order','Inventory rolls back','Return explicit rollback'],
+ ['Overlap','Try a competing owner, then submit two statements before either completes.','Start order','Start order','Reserve stock','Insert order','Run next statement','Run next statement','Register refresh','Return success','Confirm'],
+ ['Savepoint','Keep the reservation when an optional coupon fails.','Start order','Reserve stock','Run next statement','Try coupon','Insert order','Undo coupon','Insert order','Run next statement','Return success','Confirm'],
+ ['Replay','Watch the first view expire and its refresh disappear.','Start order','Enable replay','Save required view','Reserve stock','Run next statement','Register refresh','Transient failure','Use saved view','Reserve stock','Run next statement','Insert order','Run next statement','Register refresh','Return success','Confirm'],
+ ['Lost confirmation','The deadline passes after commit starts.','Start order','Enable replay','Insert order','Run next statement','Register refresh','Return success','Deadline reached','Confirmation lost','Transient failure'],
+ ['Timeout','Cancel before commit, then reuse a saved view.','Start order','Save required view','Reserve stock','Deadline reached','Use saved view']
+]
+const el=id=>document.getElementById(id)
+function button(id,name,fn){const b=document.createElement('button');b.textContent=name;b.onclick=fn;el(id).append(b)}
+let s,path,index
+function render(){
+ const values={Phase:s.phase,Attempt:s.attempt,Queue:s.queue.join(' → ')||'Empty',
+ [s.phase==='Uncertain'?'Unconfirmed writes':s.phase==='Committed'?'Committed':'Staged']:s.writes.join(', ')||'None',
+ Coupon:s.point?'Pending':'None',Refresh:s.hook,'Saved view':s.view,Replay:s.replay?'2 attempts max':'Off'}
+ el('state').replaceChildren()
+ for(const [key,value] of Object.entries(values)){
+ const div=document.createElement('div')
+ for(const [tag,t] of [['dt',key],['dd',value]]){const node=document.createElement(tag);node.textContent=t;div.append(node)}
+ el('state').append(div)}
+ el('message').textContent=s.message
+ el('next').disabled=!path[index]
+ el('next').textContent=path[index]? (index-1)+' / '+(path.length-2)+' · '+path[index]:'Walkthrough complete'
+}
+function act(a){s=step(s,a);const item=document.createElement('li');item.textContent=a+' — '+s.message;el('log').append(item);render()}
+function start(p){path=p;index=2;s=initial();el('intro').textContent=p[1];el('log').replaceChildren()
+ for(const b of el('tabs').children)b.setAttribute('aria-pressed',b.textContent===p[0]);render()}
+for(const p of paths)button('tabs',p[0],()=>start(p))
+for(const a of new Set(paths.flatMap(p=>p.slice(2))))button('actions',a,()=>{if(path[index]===a)index++;act(a)})
+el('next').onclick=()=>act(path[index++])
+el('reset').onclick=()=>start(path)
+for(const [id,title] of [['inline','A · Inline boundary'],['named','B · Named work class']])button('variants',title,()=>{
+ el('example').textContent=el(id).content.textContent.trim()
+ for(const b of el('variants').children)b.setAttribute('aria-pressed',b.textContent===title)
+})
+el('variants').firstChild.click()
+start(paths[0])
+</script>

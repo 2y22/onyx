@@ -1,0 +1,128 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onyx · Migration review prototype</title>
+<style>
+body{margin:4vh auto;padding:0 18px;max-width:900px;background:#f6f7f5;color:#182822;font:16px/1.5 system-ui}
+h1,h2,p{margin:6px 0 12px}h2{font-size:18px}small,b{color:#006654}
+section{background:white;border:1px solid #d9e1dc;border-radius:12px;margin:14px 0;padding:16px}
+button{font:inherit;font-size:14px;padding:7px 11px;margin:3px;border:1px solid #aac1b9;background:white;border-radius:7px;color:inherit;cursor:pointer}
+button:hover,button[aria-pressed=true],#next{background:#006654;color:white}button:disabled{opacity:.45}
+dl{display:grid;grid-template-columns: minmax(90px,22%) 1fr;gap:6px;margin:8px 0}dd{margin:0}dt{color:#53665f}
+pre{white-space:pre-wrap;background:#edf5f1;padding:12px;overflow-wrap:anywhere}
+</style>
+<small>ONYX &nbsp; / &nbsp; THROWAWAY PROTOTYPE &nbsp; / &nbsp; POSTGRESQL</small>
+<h1>Review a change to users</h1>
+<p>When should a migration stop for a human decision? Compare a draft from UserMap with hand-written SQL. Both use the same simulated review and transactional apply. No database is connected.</p>
+<div id="modes"></div>
+<section aria-live="polite"><h2 id="title"></h2><dl id="state"></dl><pre id="sql"></pre><b id="notice"></b></section>
+<h2>Try any action</h2><div id="actions"></div>
+<section><h2>Guided runs</h2><div id="tabs"></div><p id="guide"></p><div id="steps"></div></section>
+<script>
+const cases=[
+ ['Unique email','UserMap.email gains a unique constraint','ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE (email);'],
+ ['Ambiguous rename','UserMap replaces nickname with nullable display_name','ALTER TABLE users RENAME COLUMN nickname TO display_name;'],
+ ['Drop nickname','UserMap removes nickname','ALTER TABLE users DROP COLUMN nickname;']
+]
+const labels={draft:'Generate SQL',manual:'Supply SQL',rename:'Declare rename',replace:'Choose drop + add',loss:'Approve losing users.nickname',review:'Review and approve SQL',edit:'Edit pending SQL',apply:'Apply',duplicate:'Introduce duplicate',fix:'Correct duplicate',drift:'Add unmanaged change to email type',repair:'Restore expected email type',reset:'Reset'}
+function initial(i,manual=false){
+ return {i,manual,choice:'',sql:'',loss:false,approved:false,done:false,duplicate:false,drift:false,msg:'Start with the mapping change. Prepare a migration for review.'}
+}
+function act(old,a){
+ const s={...old}, end=msg=>({...s,msg})
+ if(a==='reset')return initial(s.i,s.manual)
+ if(s.done)return end('Version 002 is recorded. Reset to replay this example.')
+ if(a==='drift'||a==='repair'){
+  s.drift=a==='drift'
+  return end(s.drift?'Live users.email changed outside the migration history.':'Live type restored in this simulation. Recheck on apply.')
+ }
+ if(a==='duplicate'||a==='fix'){
+  s.duplicate=a==='duplicate'
+  return end(s.duplicate?'Two rows now share an email.':'A separate data correction made the two emails distinct.')
+ }
+ if(a==='draft'||a==='manual'||a==='rename'||a==='replace'){
+  if((a==='draft'&&s.manual)||(a==='manual'&&!s.manual))return end('Use the preparation action for the selected workflow.')
+  if((a==='rename'||a==='replace')&&s.i!==1)return end('Only the ambiguous change needs this choice.')
+  if(s.i===1){
+   if(a==='manual'||a==='rename')s.choice='rename'
+   if(a==='replace')s.choice='replace'
+   if(!s.choice)return end('No SQL generated. Preserve nickname values or discard them?')
+  }
+  s.sql=s.choice==='replace'?cases[2][2]+'\nALTER TABLE users ADD COLUMN display_name text;':cases[s.i][2]
+  s.loss=s.approved=false
+  return end(s.manual?'Example manual file supplied. Verify the intent and final schema.':'Draft ready. Review the exact SQL before deployment.')
+ }
+ if(!s.sql)return end('Prepare SQL first.')
+ const destructive=s.i===2||s.choice==='replace'
+ if(a==='edit'){
+  s.sql+='\n-- revision'
+  s.approved=s.loss=false
+  return end('File changed. Previous approvals no longer apply.')
+ }
+ if(a==='loss'){
+  if(!destructive)return end('This SQL preserves the column data.')
+  s.loss=true
+  return end('Data loss approved for this version of the file.')
+ }
+ if(a==='review'){
+  if(destructive&&!s.loss)return end('Blocked. Explicitly approve losing users.nickname first.')
+  s.approved=true
+  return end('Reviewed file frozen for deployment.')
+ }
+ if(!s.approved)return end('Blocked. Review the pending SQL first.')
+ if(s.drift)return end('Drift before 002. Expected users.email text, found varchar(80). No SQL ran.')
+ if(s.i===0&&s.duplicate)return end('002 failed · 23505 · users_email_key. Rolled back. Correct duplicates before retrying.')
+ s.done=true
+ return end('Committed schema and history together.')
+}
+</script>
+<script>
+const runs=[
+ ['Clean apply',0,'Compare the two ways to prepare the same constraint.',['draft','review','apply']],
+ ['Duplicate emails',0,'Data changes after review. Retry the same file after correcting the data.',['draft','review','duplicate','apply','fix','apply']],
+ ['Preserve names',1,'Watch what happens to the nickname Ada. The manual example explicitly uses RENAME.',['draft','rename','review','apply']],
+ ['Replace names',1,'The target schema looks identical. The stored value changes.',['replace','loss','review','apply']],
+ ['Destructive edit',2,'Try approving a drop, then editing the file after approval.',['draft','review','loss','review','edit','apply','loss','review','apply']],
+ ['Schema drift',0,'A live column type changed after review. Inspect the failure before restoring it.',['draft','review','drift','apply','repair','apply']]
+]
+const el=id=>document.getElementById(id)
+function button(id,name,fn,on=false){
+ const b=document.createElement('button')
+ b.textContent=name;b.onclick=fn;b.setAttribute('aria-pressed',on);el(id).append(b);return b
+}
+let run=0,step=0,s=initial(0)
+function start(r,m=s.manual){run=r;step=0;s=initial(runs[r][1],m);render()}
+function render(){
+ for(const id of ['modes','state','actions','tabs','steps'])el(id).replaceChildren()
+ ;['Generated draft','Manual SQL'].forEach((v,i)=>button('modes',v,()=>start(run,!!i),s.manual===!!i))
+ const changed=s.done&&s.i!==0
+ el('title').textContent=cases[s.i][0]
+ for(const [k,v] of [
+ ['Mapping',cases[s.i][1]],['Live users','id integer PK · email '+(s.drift?'varchar(80)':'text')+(s.done&&!s.i?' UNIQUE':'')+(!changed?' · nickname text?':s.i===1?' · display_name text?':'')],
+ ['Stored names',!changed?'nickname = Ada':s.i===2?'Column removed':s.choice==='rename'?'display_name = Ada':'display_name = NULL'],
+ ['Emails',s.duplicate?'Two identical':'Two distinct'],['History',s.done?'001 → 002':'001 only'],
+ ['Intent',s.choice||cases[s.i][0]],['Review',s.done?'Applied':s.approved?'Approved':s.sql?'Pending':'No file'],
+ ['Data loss',s.loss?'Approved':s.choice==='replace'||s.i===2?'Requires approval':'No drop selected']
+ ]){
+  const dt=document.createElement('dt'),dd=document.createElement('dd')
+  dt.textContent=k;dd.textContent=v;el('state').append(dt,dd)
+ }
+ el('sql').textContent=s.sql||'002.sql  ·  Awaiting preparation'
+ el('notice').textContent=s.msg
+ for(const [a,name] of Object.entries(labels)){
+  if(a===(s.manual?'draft':'manual')||(['rename','replace'].includes(a)&&s.i!==1))continue
+  button('actions',name,()=>{s=act(s,a);step=-1;render()})
+ }
+ runs.forEach(([name],i)=>button('tabs',name,()=>start(i),i===run))
+ const [name,i,desc,path]=runs[run]
+ el('guide').textContent=desc
+ const sequence=path.filter(a=>!s.manual||a!=='rename').map(a=>s.manual&&a==='draft'?'manual':a)
+ if(step<0)el('guide').textContent+=' Select a guided run to restart.'
+ else sequence.forEach((a,j)=>{
+  const b=button('steps',(j+1)+'. '+labels[a],()=>{s=act(s,a);step++;render()},step===j)
+  b.disabled=j!==step
+ })
+ button('steps','Restart',()=>start(run))
+}
+render()
+</script>

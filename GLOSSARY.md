@@ -158,6 +158,16 @@ The information a **Scheduled Task** receives about one attempt, including when 
 **Operation**:
 One execution of work within an **Application**, such as handling an HTTP request or a WebSocket message, processing a job attempt or running a **Scheduled Task**.
 
+**Operation ID**:
+The identifier Onyx assigns to one **Operation**. A client-supplied request identifier never replaces it.
+_Avoid_: Request ID (except as the HTTP name for the same value), correlation ID
+
+**Operation Observer**:
+A passive participant that an **Application** connects through an **Integration** to observe **Operations** across every transport. It cannot change inputs, outputs or control flow.
+
+**Operation Report**:
+The final, read-only account of one **Operation**, delivered to **Operation Observers** exactly once after cleanup. It records how the **Operation** ended, its execution, business and transport outcomes and any recovery and cleanup failures.
+
 **Application Error**:
 An expected business failure that a service returns as part of a **Result**. Its internal code identifies the failure within the **Application** independently of what a client may see.
 

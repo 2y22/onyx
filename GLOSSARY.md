@@ -85,6 +85,12 @@ The part of an HTTP **Operation** that holds pending response headers and cookie
 **Response Commitment**:
 The point at which the response status and headers become final and the **Application** can no longer replace the response.
 
+**SSE Subscription**:
+A single streaming HTTP **Operation** that delivers server-sent events to a client. Reconnecting starts a new **Operation**, even when delivery resumes from a previous event.
+
+**Connection Context**:
+The identity snapshot, shared state and resources owned by one WebSocket connection. The open, message and close handlers each run in a separate **Operation** and share the same **Connection Context**.
+
 **Worker**:
 The part of an **Application** that coordinates the execution of **Job Handlers** and **Scheduled Tasks** independently of HTTP.
 
@@ -101,7 +107,7 @@ A class registered by a **Module** to perform work when a schedule makes it elig
 The information a **Scheduled Task** receives about one attempt, including when it was scheduled, when it started and its cancellation signal.
 
 **Operation**:
-One execution of work within an **Application**, such as handling an HTTP request or making one attempt to process a job or run a **Scheduled Task**.
+One execution of work within an **Application**, such as handling an HTTP request or a WebSocket message, processing a job attempt or running a **Scheduled Task**.
 
 **Repository**:
 An application-defined **Dependency Contract** for reading or writing domain data. Its implementation determines how the data is stored.

@@ -300,6 +300,21 @@ An exact combination of Bun, **Core**, compiler, CLI and **First-party Package**
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 
+**Owned Resource**:
+An infrastructure resource that the **Application** creates or explicitly adopts and is responsible for releasing.
+
+**Borrowed Resource**:
+An infrastructure resource supplied to an **Application** by an external owner who retains responsibility for releasing it.
+
+**Required Resource**:
+An infrastructure resource whose availability is necessary for the **Application** to be ready.
+
+**Optional Resource**:
+An infrastructure resource whose unavailability the **Application** explicitly handles while remaining ready.
+
+**Shutdown Report**:
+The final account of an **Application** shutdown, including resource cleanup outcomes, failures and unfinished work.
+
 **Email Message**:
 An immutable description of one email, including its sender, recipients, content, headers and attachments.
 

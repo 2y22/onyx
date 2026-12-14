@@ -258,6 +258,21 @@ An exact combination of Bun, **Core**, compiler, CLI and **First-party Package**
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 
+**Object Store**:
+A single storage location exposed through one **Binding**. Each stored object has an **Object Key** within that location.
+
+**Object Key**:
+A case-sensitive name within an **Object Store**. Slashes separate segments and allow objects to be grouped by prefix.
+
+**Object Validator**:
+An opaque value an **Object Store** can match against the current state of an object. The same value may recur after an intervening write.
+
+**Object Revision**:
+An identifier for a particular write to an **Object Key**. Replacing the object creates a distinct revision even when the bytes are identical.
+
+**Indeterminate Write**:
+A change to an **Object Store** whose effect is unknown. The change may have taken effect even though the caller received no confirmation.
+
 **Cache**:
 An optional store of replaceable copies of values from an authoritative source. One **Cache** may span memory local to an **Application** instance and a store shared by several instances.
 

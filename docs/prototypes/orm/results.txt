@@ -1,0 +1,59 @@
+bun install v1.4.4 (38afee6c8)
+
+Checked 29 installs across 30 packages (no changes) [2.00ms]
+Error: model.ts:2:65 User.nickname expects string|null, projection supplies no column
+Error: model.ts:2:24 User.id expects number, projection supplies string
+waiting for server to start.... done
+server started
+Email race [ "Created", "EmailTaken" ] unrelated constraint preserved, mutation never flushed
+Rolled back after stock {
+  stock: 1,
+  orders: 0,
+  messages: 0,
+}
+Rolled back after outbox {
+  stock: 1,
+  orders: 0,
+  messages: 0,
+}
+Last unit race {
+  stock: 0,
+  orders: 1,
+  messages: 1,
+}
+0 bun 37735 23.3 62.8
+0 manual 40233 21.6 58.2
+0 generated 38616 23.4 68.4
+0 drizzle 29430 24.8 92.6
+0 pg 16518 52.8 127.7
+0 mikro 4535 205.7 552.7
+1 manual 39794 22.7 50.2
+1 generated 38843 22.6 54.2
+1 drizzle 37605 24.0 60.0
+1 pg 19920 41.9 123.4
+1 mikro 6712 129.9 302.2
+1 bun 37464 25.7 56.2
+2 generated 37036 21.8 76.4
+2 drizzle 33189 24.5 93.4
+2 pg 19506 44.8 121.7
+2 mikro 7331 117.8 279.0
+2 bun 40810 22.3 51.8
+2 manual 41237 21.8 49.0
+3 drizzle 35059 26.2 67.2
+3 pg 19838 43.5 101.2
+3 mikro 7172 122.1 308.8
+3 bun 37725 22.9 59.4
+3 manual 36626 22.7 68.6
+3 generated 37896 23.0 60.7
+4 pg 20542 40.8 111.2
+4 mikro 7191 126.6 251.0
+4 bun 37221 23.3 69.0
+4 manual 37535 21.7 66.6
+4 generated 40074 21.9 56.7
+4 drizzle 32190 26.1 78.3
+5 mikro 7012 127.5 357.4
+5 bun 38623 21.8 53.1
+5 manual 37366 24.1 65.1
+5 generated 37729 21.8 68.3
+5 drizzle 33759 23.5 78.5
+5 pg 19027 44.5 135.0

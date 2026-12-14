@@ -1,0 +1,102 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Onyx · Mapping prototype</title>
+<style>
+body{font:16px/1.5 system-ui;color:#192e2b;background:#f4f6f3;max-width:960px;margin:4vh auto;padding:0 18px}h1,h2,p{margin:.4em 0}small,h2{font-size:13px;letter-spacing:.09em;text-transform:uppercase;color:#116957}
+section{background:white;border:1px solid #dce3de;border-radius:14px;padding:18px;margin:14px 0}button,select{border-radius:7px;border:1px solid #a3bbb4;padding:9px;margin:3px;background:white;font:inherit;cursor:pointer}button:hover,.on{color:white;background:#116957}article{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}b{display:block;font-size:21px}pre{overflow:auto;background:#132d28;color:#e3f8ed;padding:16px;border-radius:10px}output{display:block;border-left:3px solid #116957;padding-left:12px;margin:12px 0}
+</style>
+<small>Onyx / throwaway prototype</small>
+<h1>Who describes a database row?</h1>
+<p>Compare inferred and explicit mappings for the same signup and order. Can a repository keep its queries when Onyx takes over transaction ownership? This simulation shows proposed APIs and pending writes. The separate Bun experiment uses PostgreSQL.</p>
+<section><h2>Current state</h2><article id=state></article><output id=notice aria-live=polite></output><div id=actions></div></section>
+<section><h2>Walkthroughs · choose to restart</h2><div id=tabs></div><p id=story></p><div id=steps></div></section>
+<section><h2>Proposed TypeScript</h2>
+<select id=mode aria-label="Mapping"><option>Infer constructor fields</option><option>Declare every field</option></select>
+<select id=host aria-label="Host"><option>Standalone Bun</option><option>Onyx Application</option></select>
+<pre id=code></pre><p id=reason></p></section>
+<script>
+const initial=()=>({users:0,stock:1,orders:0,events:0,tx:false,held:false,written:false,invalid:false,info:'Ready. One copy of the book remains.'})
+function move(old,a){
+ const s={...old}
+ switch(a){
+ case 0:s.info=s.users?'EmailTaken. The unique constraint rejected a second insert.':'Created. Explicit insert succeeded.';s.users=1;break
+ case 1:if(s.tx){s.info='An order is already in progress.';break}
+ s.tx=true;s.info='Transaction started.';break
+ case 2:if(!s.tx){s.info='A Transaction is required. No SQL sent.';break}
+ if(!s.stock||s.held){s.info='Sold out. The attempt rolled back.';s.tx=s.held=s.written=false;break}
+ s.held=true;s.info='One unit reserved in this Transaction.';break
+ case 3:if(!s.held||s.written){s.info='Write once after reserving a unit.';break}
+ s.written=true;s.info='Order and outbox message staged together.';break
+ case 4:if(!s.written){s.info='Complete the order before committing.';break}
+ s.stock--;s.orders++;s.events++;s.tx=s.held=s.written=false;s.info='Committed all three writes.';break
+ case 5:if(!s.tx){s.info='No active Transaction.';break}
+ s.tx=s.held=s.written=false;s.info='Rolled back. No pending writes remain.';break
+ case 6:if(s.tx){s.info='Finish the current attempt before changing the projection.';break}
+ s.invalid=!s.invalid;s.info=s.invalid?'Build stopped. User.nickname is nullable but still required in a full projection.':'Projection restored.';break
+ default:return initial()
+ }
+ if(old.invalid&&a!==6)return {...old,info:'Restore the projection before running the application.'}
+ return s
+}
+</script>
+<script>
+const labels=['Register Ana','Start order','Reserve book','Write order and message','Commit','Roll back','Toggle nickname column','Reset']
+const cases=[
+ ['Last book','Place an order, then try to buy the same unit again.',[1,2,3,4,1,2]],
+ ['Failed checkout','Roll back after all writes. Check that the unit returns.',[1,2,3,5]],
+ ['No transaction','Try reserving before the service starts an order.',[2,1,2]],
+ ['Duplicate signup','Use the same email twice.',[0,0]],
+ ['Missing column','Remove a field, try to run, then restore it.',[6,0,6,0]]]
+let s=initial(),tab=0,step=0
+const el=id=>document.getElementById(id)
+function button(parent,label,click,on=false){const b=document.createElement('button');b.textContent=label;b.onclick=click;b.className=on?'on':'';el(parent).append(b)}
+function start(i){tab=i;step=0;s=initial();render()}
+function render(){
+ const pending=s.written?' + 1 pending':''
+ el('state').innerHTML=Object.entries({'Users':s.users,'Stock':s.stock+(s.held?' − 1 held':''),'Orders':s.orders+pending,'Outbox':s.events+pending,'Transaction':s.tx?'Active':'Idle','Projection':s.invalid?'Invalid':'Complete'}).map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('')
+ el('notice').textContent=s.info
+ el('tabs').replaceChildren();cases.forEach(([name],i)=>button('tabs',name,()=>start(i),tab===i))
+ el('steps').replaceChildren();el('story').textContent=tab<0?'Free play. Choose a walkthrough to reset.':cases[tab][1]
+ if(tab>=0)cases[tab][2].forEach((a,i)=>{button('steps',(i<step?'✓ ':'')+labels[a],()=>{s=move(s,a);step++;render()},i===step);el('steps').lastChild.disabled=i!==step})
+ const explicit=el('mode').selectedIndex, integrated=el('host').selectedIndex
+ el('code').textContent=`class User {
+  constructor(readonly id: number, readonly email: string,
+              public nickname: string | null) {}
+}
+class UserMap extends Mapping<User> {
+  readonly entity = User
+  readonly table = "users"
+  readonly key = "id"
+${explicit?'  readonly columns = { id: Int, email: Text, nickname: Nullable(Text) }':'  // Infer names and nullability from constructor parameters.'}
+}
+${integrated?'class ShopDatabase extends DatabaseModule {\n  readonly mappings = [UserMap, InventoryMap]\n  readonly manager = ShopTransactions\n}':'const shop = await Database.open(config, [UserMap, InventoryMap])\nconst session = shop.session()'}
+
+// Same repository in both hosts
+class Users {
+  constructor(private readonly db: ShopSession) {}
+  byId(id: number) {
+    return this.db.from(User).select("id", "email"${s.invalid?'':', "nickname"'})
+      .where("id").eq(id).oneOrNone(User)
+  }
+  search(filter: UserFilter) {
+    const q = this.db.from(User)
+    if (filter.email !== undefined) q.where("email").eq(filter.email)
+    return q.all()
+  }
+  add(user: User) { return this.db.insert(user) }
+}
+
+class Inventory {
+  constructor(private readonly db: ShopSession) {}
+  reserve(sku: string) {
+    return this.db.required().sql\`
+      UPDATE inventory SET stock = stock - 1
+      WHERE sku = \${sku} AND stock > 0 RETURNING stock\`
+  }
+}
+
+${integrated?'// Inject the manager and named work into OrderService\nreturn this.tx.start(this.placeOrder, order)':'// Construct named work with repositories on the same session\nreturn session.transactions.start(work, order)'}`
+ el('reason').textContent=(explicit?'Every field is reviewable, but names and nullability appear twice.':'Declare overrides for renamed columns, codecs or ambiguous types.')+' '+(integrated?'The Application Plan can compare manager Bindings across Modules.':'The standalone caller assembles and closes its session.')
+}
+labels.forEach((l,i)=>button('actions',l,()=>{tab=-1;s=move(s,i);render()}))
+el('mode').onchange=el('host').onchange=render;render()
+</script></html>

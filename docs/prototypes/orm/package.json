@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "@mikro-orm/core": "7.2.14",
+    "@mikro-orm/postgresql": "7.2.14",
+    "@types/bun": "1.4.5",
+    "@types/pg": "8.23.1",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -152,6 +152,9 @@ The identity snapshot, shared state and resources owned by one WebSocket connect
 **Worker**:
 The part of an **Application** that coordinates the execution of **Job Handlers**, **Message Handlers**, **Event Handlers** and **Scheduled Tasks** independently of HTTP.
 
+**Execution Permit**:
+The share of a **Worker**’s execution capacity held by one admitted attempt until its **Operation** finishes cleanup. Delivery settlement can continue after the permit is released.
+
 **Job**:
 One queued unit of work for which **Workers** compete. All attempts to complete it share one job identity.
 

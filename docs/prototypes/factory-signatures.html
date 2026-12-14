@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onyx · Factory signatures prototype</title>
+<style>
+:root{--accent:#126456;--soft:#eef5f3;--line:#c9d6d2;--bad:#a3302a;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--soft:#18221f;--line:#34443f;--bad:#f08a80;--warn:#e0b15a}body{background:#0f1513;color:#e4ece9}}
+body{font:15px/1.45 system-ui,sans-serif;max-width:1040px;margin:auto;padding:16px}
+h1{font-size:19px;margin:4px 0}h2{font-size:16px;margin:22px 0 6px}h3{font-size:14px;margin:10px 0 4px}
+p{margin:6px 0 10px}
+button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);padding:5px 9px;border-radius:6px;margin:2px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.5 ui-monospace,monospace;background:var(--soft);padding:12px;border-radius:8px;margin:6px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.panel{border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+.diag{margin:4px 0;padding:6px 8px;border-left:3px solid var(--bad);background:var(--soft);font-size:13.5px}
+.diag.info{border-color:var(--accent)}.diag.warn{border-color:var(--warn)}
+.diag b{font-family:ui-monospace,monospace;font-size:12px}
+.tag{font-size:12px;padding:1px 6px;border-radius:9px;border:1px solid var(--line)}
+#event{border-left:3px solid var(--accent);padding-left:10px;min-height:1.4em}
+.ok{color:var(--accent)}.no{color:var(--bad)}
+small{opacity:.8}
+</style>
+
+<strong>Onyx · Throwaway prototype — not production code</strong>
+<h1>Can the editor and the compiler agree on <code>Factory&lt;T&gt;.create</code>?</h1>
+<p><b>Question.</b> A consumer writes <code>Factory&lt;Report&gt;</code> and calls <code>create</code>. Onyx derives that signature (Operation argument, <code>await</code>, <code>using</code>/<code>await using</code>) from the target Binding's dependency graph and generates type information for the editor. What happens when two Modules bind <code>Report</code> differently, when a startup alternative or Test Substitution changes the graph, on a clean checkout, after a dependency edit, and when the generated declaration is stale? Compare <b>one generated contract per injection site</b> with <b>one shared contract per Dependency Contract</b> that every possible Binding must satisfy.</p>
+<p>The left column is what the <b>editor</b> sees: TypeScript checking the call sites against <code>.onyx/types/factories.d.ts</code> as it was last generated. The right column is what <b>onyx check / build</b> reports against the current Application Plan. They should never disagree after <code>onyx check</code>.</p>
+
+<h2>Strategy</h2>
+<div id="strategy"></div>
+
+<h2>Current state</h2>
+<p id="event" aria-live="polite"></p>
+<div class="cols">
+  <div class="panel"><h3>Application Plan (authored source)</h3><div id="plan"></div></div>
+  <div class="panel"><h3>Generated declaration <span id="declTag" class="tag"></span></h3><pre id="decl"></pre></div>
+</div>
+<div class="cols">
+  <div class="panel"><h3>Call sites</h3><div id="sites"></div></div>
+  <div class="panel"><h3>Editor (TypeScript)</h3><div id="editor"></div><h3>onyx check</h3><div id="compiler"></div></div>
+</div>
+
+<h2>Free play</h2>
+<div id="actions"></div>
+
+<h2>Walkthroughs</h2>
+<div id="tabs"></div>
+<p id="hint"></p>
+<div id="steps"></div>
+<small>Each walkthrough resets the model. Graph analysis, generation and type checking are simulated. "onyx dev running" means every save regenerates declarations before TypeScript checks that revision.</small>
+
+<script>
+/* ===== Portable logic: pure functions over a plain Plan. No DOM. ===== */
+const FactoryModel = (() => {
+  const CLEANUP = ['none', 'sync', 'async']
+
+  const baseClasses = () => ({
+    PdfReport: { lifetime: 'Transient', deps: ['ReportWriter'] },
+    ReportWriter: { lifetime: 'Transient', deps: [], cleanup: 'async' },
+    TransactionManager: { lifetime: 'Scoped' },
+    Clock: { lifetime: 'Singleton' },
+    WarehouseReport: { lifetime: 'Transient', deps: ['WarehouseClient'] },
+    WarehouseClient: { lifetime: 'Transient', deps: [], asyncInit: true, cleanup: 'async' },
+    AuditTrailReport: { lifetime: 'Transient', deps: ['TransactionManager', 'Clock'] },
+    FakeReport: { lifetime: 'Transient', deps: [] },
+    FakeTxReport: { lifetime: 'Transient', deps: ['TransactionManager'] },
+  })
+
+  // What the graph behind one implementation demands from its caller.
+  function facts(classes, impl) {
+    let op = null, wait = null, cleanup = 'none', cleanupPath = null
+    const walk = (name, path) => {
+      const c = classes[name], p = [...path, name]
+      if (c.lifetime === 'Scoped') { op = op || [...p.slice(0, -1), name + ' (Scoped)']; return }
+      if (c.lifetime === 'Singleton') return // shared, not owned by the result
+      if (c.asyncInit && !wait) wait = p
+      if (CLEANUP.indexOf(c.cleanup || 'none') > CLEANUP.indexOf(cleanup)) { cleanup = c.cleanup; cleanupPath = p }
+      ;(c.deps || []).forEach(d => walk(d, p))
+    }
+    walk(impl, [])
+    return { op, wait, cleanup, cleanupPath }
+  }
+
+  // Least signature that accepts every input signature.
+  function join(sigs) {
+    const out = { op: null, wait: null, cleanup: 'none', cleanupPath: null }
+    for (const s of sigs) {
+      out.op = out.op || s.op
+      out.wait = out.wait || s.wait
+      if (CLEANUP.indexOf(s.cleanup) > CLEANUP.indexOf(out.cleanup)) { out.cleanup = s.cleanup; out.cleanupPath = s.cleanupPath }
+    }
+    return out
+  }
+
+  // Ways `inner` asks more of a caller than `outer` promises.
+  function widens(inner, outer) {
+    const w = []
+    if (inner.op && !outer.op) w.push('needs an Operation (' + inner.op.join(' → ') + ')')
+    if (inner.wait && !outer.wait) w.push('initializes asynchronously (' + inner.wait.join(' → ') + ')')
+    if (CLEANUP.indexOf(inner.cleanup) > CLEANUP.indexOf(outer.cleanup)) w.push('needs ' + inner.cleanup + ' cleanup (' + inner.cleanupPath.join(' → ') + ')')
+    return w
+  }
+  const same = (a, b) => !!a.op === !!b.op && !!a.wait === !!b.wait && a.cleanup === b.cleanup
+
+  // A Binding's own signature: every case its owner declares, because the case is chosen at startup.
+  const bindingSig = (plan, b) => join(b.cases.map(c => facts(plan.classes, c.impl)))
+
+  function analyze(plan, strategy) {
+    const diags = []
+    const byContract = {}
+    plan.bindings.forEach(b => (byContract[b.contract] = byContract[b.contract] || []).push(b))
+
+    // Signature the compiler requires at each call site.
+    const siteSig = {}
+    // Signature the generator can put in the editor, one per Dependency Contract (TypeScript sees one type `Factory<Report>`).
+    const declared = {}
+
+    for (const [contract, bs] of Object.entries(byContract)) {
+      const sigs = bs.map(b => ({ b, sig: bindingSig(plan, b) }))
+      if (strategy === 'shared') {
+        const shared = sigs[0].sig
+        bs.forEach(b => siteSig[b.id] = bindingSig(plan, b))
+        if (sigs.some(x => !same(x.sig, shared))) {
+          // Never widen silently across owners: one Module's edit would break another Module's callers.
+          const msg = `Bindings of ${contract} disagree on Factory<${contract}>.create: ` + sigs.map(x => `${x.b.module} ${render(contract, x.sig)}`).join(' vs ')
+          declared[contract] = { conflict: msg }
+          diags.push({ code: 'ONYX-F002', where: bs.map(b => b.module).join(', '), msg,
+            fix: `Give one Module its own Dependency Contract, e.g. abstract class Audit${contract} in AuditModule, so each Factory type has one signature. Or change the graphs so they match.` })
+        } else declared[contract] = shared
+      } else {
+        // Per-site: each site gets its own Binding's signature, but the editor can still only hold one entry per type.
+        bs.forEach(b => siteSig[b.id] = bindingSig(plan, b))
+        declared[contract] = sigs[0].sig
+      }
+      // Replacements declared by someone other than the owner must fit what the owner publishes.
+      for (const b of bs) {
+        const own = bindingSig(plan, b)
+        if (b.override) {
+          const w = widens(facts(plan.classes, b.override), own)
+          if (w.length) diags.push({ code: 'ONYX-F004', where: 'Application',
+            msg: `Application Override ${b.override} of ${b.module}'s ${contract} ${w.join('; ')}, which ${b.module}'s published Factory signature does not allow.`,
+            fix: `Override with an implementation whose graph fits, or ask ${b.module} to widen its Binding.` })
+        }
+        if (b.substitution) {
+          const w = widens(facts(plan.classes, b.substitution), own)
+          if (w.length) diags.push({ code: 'ONYX-F003', where: 'ReportTests',
+            msg: `Test Substitution ${b.substitution} for ${b.module}'s ${contract} ${w.join('; ')}. Tests and production share one Factory type, so a substitute cannot widen it.`,
+            fix: `Substitute TransactionManager as well, or use a substitute without Scoped dependencies. A narrower substitute is always accepted.` })
+        }
+      }
+    }
+
+    const compiler = [...diags]
+    for (const s of plan.sites) {
+      const b = plan.bindings.find(x => x.id === s.binding)
+      const d = declared[b.contract]
+      if (d.conflict) compiler.push(conflictAt(s, d))
+      else callErrors(s, siteSig[b.id], b.contract).forEach(e => compiler.push(e))
+    }
+    return { siteSig, declared, compiler, fingerprint: fingerprint(declared, siteSig) }
+  }
+
+  const conflictAt = (s, d) => ({ code: 'TS2349', where: `${s.cls}.${s.method}`,
+    msg: `create has no call signatures: FactorySignatureConflict<"${d.conflict}">.`, fix: 'Resolve ONYX-F002 first.' })
+  function callErrors(site, sig, contract) {
+    const at = `${site.cls}.${site.method}`, errs = []
+    if (sig.op && !site.code.op) errs.push({ code: 'ONYX-F010', where: at,
+      msg: `Factory<${contract}>.create requires an Operation: ${sig.op.join(' → ')}.`,
+      fix: `Accept operation: Operation in ${at} and pass it: create(operation).` })
+    if (!sig.op && site.code.op) errs.push({ code: 'TS2554', where: at, msg: 'Expected 0 arguments, but got 1.', fix: 'Remove the Operation argument.' })
+    if (sig.wait && !site.code.await) errs.push({ code: 'ONYX-F011', where: at,
+      msg: `Factory<${contract}>.create returns a Promise: ${sig.wait.join(' → ')} initializes asynchronously.`, fix: 'await the result.' })
+    const need = sig.cleanup, have = site.code.dispose
+    if (CLEANUP.indexOf(have) < CLEANUP.indexOf(need)) errs.push({ code: 'ONYX-F012', where: at,
+      msg: `The result owns ${need} cleanup (${sig.cleanupPath.join(' → ')}) but is not released.`,
+      fix: need === 'async' ? 'Declare it with await using.' : 'Declare it with using.' })
+    return errs
+  }
+
+  // What TypeScript reports, checking against a declaration snapshot (or none).
+  function editorErrors(plan, decl) {
+    if (!decl) return plan.sites.map(s => ({ code: 'TS2349', where: `${s.cls}.${s.method}`,
+      msg: 'This expression is not callable. Type FactoryTypesMissing<"Run onyx dev or onyx check to generate Factory signatures"> has no call signatures.',
+      fix: 'Run onyx dev (or onyx check). Generated types live in .onyx/ and are never committed.' }))
+    const errs = []
+    for (const s of plan.sites) {
+      const b = plan.bindings.find(x => x.id === s.binding)
+      const sig = decl.entries[b.contract]
+      if (!sig) { errs.push({ code: 'TS2349', where: `${s.cls}.${s.method}`, msg: `No generated signature for ${b.contract}.`, fix: 'Run onyx check.' }); continue }
+      if (sig.conflict) { errs.push(conflictAt(s, sig)); continue }
+      callErrors(s, sig, b.contract).forEach(e => errs.push(e))
+    }
+    return errs
+  }
+
+  function render(contract, s) {
+    const T = contract + (s.cleanup === 'async' ? ' & AsyncDisposable' : s.cleanup === 'sync' ? ' & Disposable' : '')
+    return `create(${s.op ? 'operation: Operation' : ''}): ${s.wait ? `Promise<${T}>` : T}`
+  }
+  function callText(site, contract) {
+    const c = site.code
+    const kw = c.dispose === 'async' ? 'await using' : c.dispose === 'sync' ? 'using' : 'const'
+    return `${kw} report = ${c.await ? 'await ' : ''}this.${site.field}.create(${c.op ? 'operation' : ''})`
+  }
+  function fingerprint(declared, siteSig) {
+    const s = JSON.stringify([declared, siteSig].map(o => Object.entries(o).map(([k, v]) => [k, v.conflict || '', !!v.op, !!v.wait, v.cleanup])))
+    let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) }
+    return (h >>> 0).toString(16).slice(0, 6)
+  }
+
+  // ----- the plan and its edits -----
+  const initial = () => ({
+    classes: baseClasses(),
+    bindings: [{ id: 'reports', module: 'ReportsModule', contract: 'Report', cases: [{ label: 'default', impl: 'PdfReport' }], override: null, substitution: null }],
+    sites: [
+      { id: 'orders', cls: 'OrderService', module: 'OrdersModule', method: 'export', field: 'reports', binding: 'reports', code: { op: false, await: false, dispose: 'async' } },
+      { id: 'billing', cls: 'InvoiceService', module: 'BillingModule', method: 'monthly', field: 'reports', binding: 'reports', code: { op: false, await: false, dispose: 'async' } },
+    ],
+  })
+  const clone = p => JSON.parse(JSON.stringify(p))
+
+  const edits = {
+    toggleWriterTx(p) {
+      const d = p.classes.ReportWriter.deps
+      d.includes('TransactionManager') ? d.splice(d.indexOf('TransactionManager'), 1) : d.push('TransactionManager')
+      return d.includes('TransactionManager') ? 'ReportWriter now injects the Scoped TransactionManager.' : 'ReportWriter no longer injects TransactionManager.'
+    },
+    toggleWarehouseCase(p) {
+      const b = p.bindings.find(b => b.id === 'reports')
+      if (b.cases.length > 1) { b.cases = [{ label: 'default', impl: 'PdfReport' }]; return 'ReportsModule binds Report to PdfReport only.' }
+      b.cases = [{ label: 'pdf', impl: 'PdfReport' }, { label: 'warehouse', impl: 'WarehouseReport' }]
+      return 'ReportsModule now selects PdfReport or WarehouseReport from ReportConfig.store at startup. WarehouseClient connects asynchronously.'
+    },
+    toggleAuditBinding(p) {
+      const i = p.bindings.findIndex(b => b.id === 'audit')
+      if (i >= 0) { p.bindings.splice(i, 1); p.sites = p.sites.filter(s => s.binding !== 'audit'); return 'AuditModule no longer binds a report.' }
+      p.bindings.push({ id: 'audit', module: 'AuditModule', contract: 'Report', cases: [{ label: 'default', impl: 'AuditTrailReport' }], override: null, substitution: null })
+      p.sites.push({ id: 'audit', cls: 'AuditService', module: 'AuditModule', method: 'record', field: 'reports', binding: 'audit', code: { op: true, await: false, dispose: 'none' } })
+      return 'AuditModule binds the same Report contract to AuditTrailReport, which borrows the Scoped TransactionManager.'
+    },
+    splitAuditContract(p) {
+      const b = p.bindings.find(b => b.id === 'audit')
+      if (!b) return 'Add the AuditModule Binding first.'
+      b.contract = b.contract === 'Report' ? 'AuditReport' : 'Report'
+      return b.contract === 'AuditReport' ? 'AuditModule now declares abstract class AuditReport and injects Factory<AuditReport>.' : 'AuditModule binds Report again.'
+    },
+    cycleSubstitution(p) {
+      const b = p.bindings.find(b => b.id === 'reports')
+      b.substitution = b.substitution === null ? 'FakeReport' : b.substitution === 'FakeReport' ? 'FakeTxReport' : null
+      return b.substitution ? `ReportTests substitutes ${b.module}'s Report with ${b.substitution}.` : 'No Test Substitution.'
+    },
+    fixSites(p, strategy) {
+      const a = analyze(p, strategy)
+      p.sites.forEach(s => { const g = a.siteSig[s.binding]; s.code = { op: !!g.op, await: !!g.wait, dispose: g.cleanup } })
+      return 'Applied the suggested fix at every call site.'
+    },
+  }
+
+  return { initial, clone, edits, analyze, editorErrors, render, callText, facts }
+})()
+
+/* ===== Throwaway page shell ===== */
+let S
+function reset(opts = {}) {
+  S = { strategy: 'shared', plan: FactoryModel.initial(), decl: null, dev: false, event: '' , ...opts }
+  if (opts.generated) generate('')
+}
+function generate(note) {
+  const a = FactoryModel.analyze(S.plan, S.strategy)
+  S.decl = { fingerprint: a.fingerprint, entries: FactoryModel.clone(a.declared), strategy: S.strategy }
+  return note
+}
+function edit(name, opts = {}) {
+  const msg = FactoryModel.edits[name](S.plan, S.strategy)
+  let tail = ''
+  if (S.dev && !opts.offline) { generate(); tail = ' onyx dev regenerated .onyx/types before TypeScript checked this revision.' }
+  else tail = ' Nothing regenerated the declaration.'
+  S.event = msg + tail
+}
+const ACTIONS = {
+  'Start onyx dev': () => { S.dev = true; generate(); S.event = 'onyx dev generated .onyx/types and keeps them in step with every save.' },
+  'Stop onyx dev': () => { S.dev = false; S.event = 'onyx dev stopped. Further edits leave the declaration as it is.' },
+  'Run onyx check': () => { const old = S.decl && S.decl.fingerprint; generate(); const n = S.decl.fingerprint
+    S.event = 'onyx check regenerated declarations first, then type-checked. ' + (old && old !== n ? `Declaration was stale (${old} → ${n}); it never trusts the old file.` : old ? 'Declaration was current.' : 'There was no declaration yet.') },
+  'ReportWriter: toggle Scoped TransactionManager': () => edit('toggleWriterTx'),
+  'Pull a teammate’s branch (adds TransactionManager) without onyx dev': () => { S.dev = false; edit('toggleWriterTx', { offline: true }) },
+  'ReportsModule: toggle startup alternative (warehouse)': () => edit('toggleWarehouseCase'),
+  'AuditModule: toggle its own Report Binding': () => edit('toggleAuditBinding'),
+  'AuditModule: toggle distinct AuditReport contract': () => edit('splitAuditContract'),
+  'ReportTests: cycle Test Substitution': () => edit('cycleSubstitution'),
+  'Apply suggested call-site fixes': () => edit('fixSites'),
+}
+
+const $ = id => document.getElementById(id)
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+function diagHtml(list, empty) {
+  if (!list.length) return `<div class="diag info">${empty}</div>`
+  return list.map(d => `<div class="diag ${d.code.startsWith('TS') ? 'warn' : ''}"><b>${d.code}</b> ${esc(d.where)} — ${esc(d.msg)}<br><i>Fix:</i> ${esc(d.fix)}</div>`).join('')
+}
+function draw() {
+  const a = FactoryModel.analyze(S.plan, S.strategy), p = S.plan
+  $('strategy').innerHTML = ['shared', 'perSite'].map(k => `<button aria-pressed=${S.strategy === k} onclick="S.strategy='${k}';S.event='Strategy changed. Run onyx check to regenerate.';draw()">${k === 'shared' ? 'Shared contract per Dependency Contract' : 'Generated contract per injection site'}</button>`).join('')
+  $('event').textContent = S.event
+
+  $('plan').innerHTML = p.bindings.map(b => `<pre>${esc(
+    `// ${b.module}\nregistry.bind(${b.contract})` +
+    (b.cases.length > 1 ? `.select(ReportConfig, "store")\n  ` + b.cases.map(c => `.case("${c.label}", ${c.impl})`).join('\n  ') : `.to(${b.cases[0].impl})`) +
+    '.transient()' + (b.substitution ? `\n// ReportTests: .substitute(${b.contract}).with(${b.substitution})` : '') +
+    '\n// Binding needs: ' + FactoryModel.render(b.contract, FactoryModel.facts(p.classes, b.cases[0].impl)).replace(/^create/, '') +
+    (b.cases.length > 1 ? ' (first case)' : ''))}</pre>`).join('') +
+    `<small>ReportWriter deps: ${p.classes.ReportWriter.deps.join(', ') || 'none'} · onyx dev: <b>${S.dev ? 'running' : 'stopped'}</b> · current plan fingerprint <b>${a.fingerprint}</b></small>`
+
+  if (!S.decl) { $('decl').textContent = '// .onyx/ does not exist yet (clean checkout).\n// Factory<T> from the onyx package resolves to\n//   FactoryTypesMissing<"Run onyx dev or onyx check to generate Factory signatures">'; $('declTag').textContent = 'missing' }
+  else {
+    const stale = S.decl.fingerprint !== a.fingerprint
+    $('declTag').innerHTML = stale ? `<span class="no">stale · ${S.decl.fingerprint}</span>` : `<span class="ok">current · ${S.decl.fingerprint}</span>`
+    const brands = Object.keys(S.decl.entries).map(c => `declare module "./${c.toLowerCase()}" {\n  interface ${c} { readonly [OnyxContract]?: "${c}" }\n}`).join('\n')
+    const ent = Object.entries(S.decl.entries).map(([c, s]) => s.conflict ? `    ${c}: FactorySignatureConflict<"see ONYX-F002">` : `    ${c}: { ${FactoryModel.render(c, s)} }`).join('\n')
+    $('decl').textContent = `// .onyx/types/factories.d.ts — generated, plan ${S.decl.fingerprint}. Do not edit.\n${brands}\ndeclare module "onyx" {\n  interface FactorySignatures {\n${ent}\n  }\n}` +
+      (S.strategy === 'perSite' ? `\n// Per-site: TypeScript resolves Factory<Report> to ONE entry.\n// A second site signature would need Factory<Report, "AuditService#0">.` : '')
+  }
+
+  $('sites').innerHTML = p.sites.map(s => {
+    const b = p.bindings.find(x => x.id === s.binding)
+    return `<pre>${esc(`// ${s.cls} (${s.module}) ← Factory<${b.contract}> from ${b.module}\n${FactoryModel.callText(s, b.contract)}`)}</pre>`
+  }).join('')
+
+  const ed = FactoryModel.editorErrors(p, S.decl)
+  $('editor').innerHTML = diagHtml(ed, 'No TypeScript errors.')
+  const comp = a.compiler
+  let agree = ''
+  if (S.decl && S.decl.fingerprint === a.fingerprint) {
+    const key = d => d.code + d.where
+    const edKeys = new Set(ed.map(key)), coKeys = new Set(comp.filter(d => d.code.startsWith('ONYX-F01') || d.code.startsWith('TS')).map(key))
+    const mismatch = [...coKeys].some(k => !edKeys.has(k)) || [...edKeys].some(k => !coKeys.has(k))
+    agree = mismatch ? `<div class="diag"><b>DISAGREE</b> The editor and onyx check report different call-site errors with a current declaration. The generated type cannot express the per-site signature.</div>` : ''
+  } else if (S.decl) agree = `<div class="diag warn"><b>STALE</b> The editor checks an old declaration. onyx check, build and test regenerate before checking, so they cannot pass on it.</div>`
+  $('compiler').innerHTML = agree + diagHtml(comp, 'onyx check passes.')
+
+  $('actions').innerHTML = Object.keys(ACTIONS).map((k, i) => `<button onclick="act(${i})">${esc(k)}</button>`).join('')
+  drawTabs()
+}
+function act(i) { ACTIONS[Object.keys(ACTIONS)[i]](); draw() }
+
+const WALKS = [
+  { name: 'Clean checkout', setup: {}, hint: 'After git clone and bun install, .onyx/ is missing. Factory<T> resolves to a message type that says what to run, rather than to a guessed signature. Then onyx dev generates everything.',
+    steps: ['Start onyx dev'] },
+  { name: 'Dependency edit', setup: { generated: true, dev: true }, hint: 'ReportWriter starts injecting a Scoped TransactionManager. Every Factory<Report> caller must now pass an Operation, in the editor and in onyx check at once, with the dependency path explaining why.',
+    steps: ['ReportWriter: toggle Scoped TransactionManager', 'Apply suggested call-site fixes'] },
+  { name: 'Stale declaration', setup: { generated: true }, hint: 'Pull a branch with the same edit while onyx dev is not running. The editor keeps the old signature and shows nothing wrong. onyx check regenerates first, so the declaration can never let a build pass.',
+    steps: ['Pull a teammate’s branch (adds TransactionManager) without onyx dev', 'Run onyx check', 'Apply suggested call-site fixes'] },
+  { name: 'Two Modules, one contract', setup: { generated: true, dev: true }, hint: 'AuditModule binds the same Report contract to an implementation that borrows a Scoped TransactionManager. Try both strategies: shared gives one build error at the Bindings; per-site leaves the editor and compiler disagreeing at a call site.',
+    steps: ['AuditModule: toggle its own Report Binding', 'Run onyx check', 'AuditModule: toggle distinct AuditReport contract'] },
+  { name: 'Startup alternative', setup: { generated: true, dev: true }, hint: 'ReportsModule adds a warehouse case chosen from configuration at startup. The build cannot know which case runs, so the call must satisfy both: it now awaits creation even when PDF is selected.',
+    steps: ['ReportsModule: toggle startup alternative (warehouse)', 'Apply suggested call-site fixes'] },
+  { name: 'Test Substitution', setup: { generated: true, dev: true }, hint: 'A narrower substitute (FakeReport) is fine: generated code adapts it to the published signature. A substitute that needs an Operation would change production call sites, so it is rejected.',
+    steps: ['ReportTests: cycle Test Substitution', 'ReportTests: cycle Test Substitution'] },
+]
+let tab = 0, step = 0
+function drawTabs() {
+  const w = WALKS[tab]
+  $('tabs').innerHTML = WALKS.map((x, i) => `<button aria-pressed=${i === tab} onclick="startWalk(${i})">${x.name}</button>`).join('')
+  $('hint').textContent = w.hint
+  $('steps').innerHTML = w.steps.map((s, i) => `<button ${i !== step ? 'disabled style="opacity:.45"' : 'aria-pressed=true'} onclick="walkStep()">${i + 1}. ${esc(s)}</button>`).join('') +
+    (step >= w.steps.length ? ' <span class="ok">Done.</span>' : '')
+}
+function startWalk(i) { tab = i; step = 0; const st = S.strategy; reset(WALKS[i].setup); S.strategy = st; if (WALKS[i].setup.generated) generate(); S.event = 'Walkthrough reset.'; draw() }
+function walkStep() { const w = WALKS[tab]; ACTIONS[w.steps[step]](); step++; draw() }
+reset(); S.event = 'Clean checkout. Pick a walkthrough or use free play.'; draw()
+</script>

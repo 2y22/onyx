@@ -246,6 +246,18 @@ An exact combination of Bun, **Core**, compiler, CLI and **First-party Package**
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 
+**Cache**:
+An optional store of replaceable copies of values from an authoritative source. One **Cache** may span memory local to an **Application** instance and a store shared by several instances.
+
+**Cache Loader**:
+The class responsible for retrieving a value from its authoritative source when a **Cache** cannot supply it.
+
+**Freshness Deadline**:
+The instant a **Cache** entry becomes stale. Serving it from this point onward requires an explicit stale-serving policy.
+
+**Retention Deadline**:
+The instant from which a **Cache** entry can no longer be served under any policy. Moving the entry between layers cannot extend this deadline.
+
 **Extension**:
 A package capability that an **Application** explicitly registers with Onyx. An **Extension** can contribute **Modules** and expose **Extension Points** of its own.
 

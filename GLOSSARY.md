@@ -64,11 +64,17 @@ A participant in one or more stages of an HTTP **Operation**, registered by an *
 **Short Circuit**:
 An early response selected before the **Endpoint** handler runs. It skips the remaining incoming stages while preserving applicable response processing and cleanup.
 
+**Identity**:
+The **Application**’s typed representation of the caller for one **Operation**. An **Operation** has at most one **Identity**, fixed once established. An anonymous caller has none.
+
+**Authentication Mode**:
+The rule governing how an **Operation** treats credentials. Public ignores credentials, Optional verifies them when present, and Required demands valid credentials.
+
 **Authenticator**:
-A participant that establishes the caller’s identity for an **Operation**. An **Authorization Policy** can use that identity to decide access.
+A participant that detects credentials and verifies them to establish an **Identity** for an **Operation**.
 
 **Authorization Policy**:
-A rule that determines whether a caller may perform an **Operation**. For HTTP, a rule that needs validated input applies after request validation.
+A rule that determines whether a caller may perform an **Operation** using the caller’s **Identity**, validated business input or both. A rule may also apply to anonymous callers.
 
 **Completion Hook**:
 A **Hook** that observes the final outcome of an HTTP **Operation** exactly once before cleanup. It cannot change the response.

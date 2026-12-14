@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onyx generated paths</title>
+<style>
+body{font:14px/1.5 var(--font-sans,system-ui);color:var(--foreground,inherit);margin:0 auto;max-width:850px;font-variant-numeric:tabular-nums}
+button{font:inherit;background:none;color:inherit;border:1px solid var(--border,#aaa);border-radius:6px;padding:4px 9px;margin:2px}
+button[aria-pressed=true]{background:var(--primary,#146561);color:var(--primary-foreground,white)}
+p,small{display:block;margin:9px 0}small{color:var(--muted-foreground,inherit)}
+.row{display:grid;grid-template-columns:115px 1fr 160px;align-items:center;min-height:33px}
+.track{height:24px;position:relative;background:linear-gradient(90deg,transparent 49.7%,currentColor 50%,transparent 50.3%)}
+i,b{position:absolute;background:var(--chart-2,#168079);height:3px;top:11px}b{height:10px;width:10px;border-radius:50%;top:7px;transform:translateX(-50%)}
+span{text-align:right}table{font:inherit;width:100%;text-align:right;border-collapse:collapse}td,th{border-bottom:1px solid var(--border,#aaa);padding:3px}td:first-child,th:first-child{text-align:left}
+@media(max-width:500px){.row{font-size:12px;grid-template-columns:95px 1fr 125px}table{font-size:12px}}
+</style>
+<strong>How much does one change affect generated code on Bun?</strong>
+<p>Choose a workload to compare completed Operations per second. Positive values favor the variant. Each line shows an approximate simultaneous 95% interval.</p>
+<div id="tabs"></div><small id="note"></small><div id="chart"></div>
+<small>12 randomized blocks · in-process timing · no HTTP or database I/O. The first three variants disable one baseline optimization each.</small>
+<details open><summary>Cost across the full 1,002-Route fixture</summary><table><thead><tr><th>Build</th><th>Emit ms</th><th>Import + init ms</th><th>JS bytes</th></tr></thead><tbody id="cost"></tbody></table></details>
+<script>
+const rows=[{"name":"Ordinary","build":6.62,"init":18.46,"bytes":298263,"effects":[477567805,2330187,2933393,5129138]},{"name":"Registry lookup","build":7.17,"init":17.79,"bytes":314406,"effects":[[1.1,-4.4,6.9],[8.1,-1.8,18.9],[1.9,-7.8,12.7],[-0.7,-9.8,9.2]]},{"name":"Stage loop","build":8.87,"init":19.32,"bytes":420444,"effects":[[74.3,59.1,90.9],[-0.7,-11.1,10.8],[-7.2,-20.7,8.6],[4.2,-2.1,11]]},{"name":"Extra wrapper","build":7.64,"init":18.49,"bytes":311291,"effects":[[-4.5,-11.1,2.7],[6.5,-6.2,21],[-1.8,-16.2,15.1],[-2.5,-14.2,10.9]]},{"name":"Scoped local","build":6.68,"init":18.62,"bytes":298259,"effects":[[-1.6,-8.1,5.4],[12.2,0.7,25],[4.1,-9.3,19.5],[1,-5.9,8.5]]},{"name":"Profile","build":6.84,"init":18.75,"bytes":298953,"effects":[[-3.7,-9.4,2.4],[13.6,2.2,26.3],[-0.2,-12.9,14.2],[0.2,-6.4,7.3]]},{"name":"Reversed","build":6.91,"init":18.54,"bytes":298953,"effects":[[-3,-8.7,3],[0.6,-15.2,19.4],[1.8,-12,17.8],[-3.1,-9.7,4.1]]}];
+const names=['Hello World','Create User','Shifted traffic','Commerce']
+function select(j){
+ tabs.innerHTML=names.map((s,k)=>'<button aria-pressed="'+(k===j)+'" onclick="select('+k+')">'+s+'</button>').join('')
+ const limit=Math.ceil(Math.max(...rows.slice(1).flatMap(r=>r.effects[j].map(Math.abs)))/5)*5
+ const x=v=>50+50*v/limit
+ note.textContent=['Singleton call, consumed by string length.','5% invalid, 90% directed to the first ten Routes.','60% invalid, 90% directed to the last ten Routes.','Async Orders and Catalog share Inventory.'][j]+' Ordinary mean '+rows[0].effects[j].toLocaleString()+'/s. Scale ±'+limit+'%.'
+ chart.innerHTML=rows.slice(1).map(r=>{
+ const [v,l,h]=r.effects[j]
+ return '<div class="row">'+r.name+'<div class="track"><i style="left:'+x(l)+'%;width:'+(x(h)-x(l))+'%"></i><b style="left:'+x(v)+'%"></b></div><span>'+v+'% ['+l+', '+h+']</span></div>'
+ }).join('')
+}
+cost.innerHTML=rows.map(r=>'<tr><td>'+r.name+'</td><td>'+r.build+'</td><td>'+r.init+'</td><td>'+r.bytes.toLocaleString()+'</td></tr>').join('')
+select(3)
+</script>

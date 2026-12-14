@@ -13,6 +13,9 @@ A named selection of the capabilities an **Application** runs together. Differen
 **Application Plan**:
 The description of an **Application**’s declared structure and behavior, including its **Modules**, **Bindings**, **Lifetimes**, **Routes**, contracts and **Hooks**. It includes the alternatives the **Application** may select at startup.
 
+**Performance Advisor**:
+Onyx’s read-only inspection tool for identifying avoidable work in an **Application** and explaining the risks of changing a **Lifetime**.
+
 **Module**:
 A boundary within an **Application** that owns services and **Endpoints** and controls which dependencies it shares. Every **Endpoint** belongs to a **Module**.
 

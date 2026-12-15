@@ -1,0 +1,217 @@
+bun 1.4.4, postgres (PostgreSQL) 17.12
+
+=== PG 1. Exact drift: live catalog vs replayed history ===
+  coverage: table, column, constraint, index (+ validity), view, trigger, function, enum, sequence
+
+  [clean] (no drift)  drift=false  shadow build+snapshot 43.6 ms, live snapshot 4.5 ms
+    no differences
+
+  [hotfix index] (extra index)  drift=true  shadow build+snapshot 268.6 ms, live snapshot 6.3 ms
+    change: create index users_created_idx on users (created_at)
+    + extra in live:   index users_created_idx
+        live:     CREATE INDEX users_created_idx ON public.users USING btree (created_at)
+
+  [type widened] (column change)  drift=true  shadow build+snapshot 269.4 ms, live snapshot 4.3 ms
+    change: alter table users alter column nickname type varchar(40)
+    ~ column users.nickname
+        expected: text null
+        live:     character varying(40) null
+
+  [constraint renamed] (rename (constraint + index))  drift=true  shadow build+snapshot 267.8 ms, live snapshot 4.5 ms
+    change: alter table users rename constraint users_email_key to users_email_unique
+    - missing in live: constraint users.users_email_key
+    - missing in live: index users_email_key
+    + extra in live:   constraint users.users_email_unique
+        live:     UNIQUE (email)
+    + extra in live:   index users_email_unique
+        live:     CREATE UNIQUE INDEX users_email_unique ON public.users USING btree (email)
+
+  [check re-spelled] (canonicalised: no drift)  drift=false  shadow build+snapshot 268.6 ms, live snapshot 4.9 ms
+    change: alter table users drop constraint users_age_check, add constraint users_age_check CHECK(age>=0)
+    no differences
+
+  [check equivalent] (semantic equal, textual drift)  drift=true  shadow build+snapshot 273.6 ms, live snapshot 4.7 ms
+    change: alter table users drop constraint users_age_check, add constraint users_age_check check (0 <= age)
+    ~ constraint users.users_age_check
+        expected: CHECK ((age >= 0))
+        live:     CHECK ((0 <= age))
+
+  [enum value added] (enum change)  drift=true  shadow build+snapshot 259.0 ms, live snapshot 4.4 ms
+    change: alter type order_status add value 'refunded'
+    ~ enum order_status
+        expected: pending,paid
+        live:     pending,paid,refunded
+
+  [column comment] (NOT covered)  drift=false  shadow build+snapshot 213.2 ms, live snapshot 4.0 ms
+    change: comment on column users.email is 'login'
+    no differences
+
+  [row level security] (NOT covered)  drift=false  shadow build+snapshot 218.4 ms, live snapshot 4.6 ms
+    change: alter table users enable row level security
+    no differences
+
+  [policy] (NOT covered)  drift=false  shadow build+snapshot 221.4 ms, live snapshot 5.2 ms
+    change: alter table users enable row level security; create policy own on users using (true)
+    no differences
+
+  cost at scale (synthetic history, each migration = table + 6 columns + FK + index):
+    N=50: create db + replay 109.3 ms; snapshot 7.3 ms (599 facts); clone via TEMPLATE wal_log 50.5 ms, file_copy 347.5 ms
+    N=200: create db + replay 339.9 ms; snapshot 18.5 ms (2399 facts); clone via TEMPLATE wal_log 801.2 ms, file_copy 277.7 ms
+
+=== PG 2. Handwritten SQL replayed on a disposable database vs declared target ===
+
+  [rename, declared as rename] PASS  (89.8 ms incl. baseline replay + clone)
+    sql: alter table users rename column nickname to display_name
+
+  [drop + add, declared as rename] BLOCKED  (184.6 ms incl. baseline replay + clone)
+    sql: alter table users drop column nickname; alter table users add column display_name text
+    ! rename probe users.nickname->display_name: values [null,null] (expected ["Ada","Bob"])
+
+  [drop + add, declared as drop + add (no rename claim)] PASS  (183.3 ms incl. baseline replay + clone)
+    sql: alter table users drop column nickname; alter table users add column display_name text
+
+  [rename + undeclared index drop] BLOCKED  (196.1 ms incl. baseline replay + clone)
+    sql: alter table users rename column nickname to display_name; drop index orders_user_idx
+    ! undeclared removal: index orders_user_idx
+
+  [declared type wrong] BLOCKED  (190.3 ms incl. baseline replay + clone)
+    sql: alter table users rename column nickname to display_name; alter table users alter column display_name type varchar(80)
+    ! declared addition differs: column users.display_name expected "text null" got "character varying(80) null"
+
+  [unique lower(email) on seeded disposable] PASS  (194.3 ms incl. baseline replay + clone)
+    sql: create unique index users_email_lower_key on users (lower(email))
+    then on live with case-duplicate emails: 23505 could not create unique index "users_email_lower_key"
+    history after failed attempt: 001_users=applied, 002_orders=applied, 003_status=applied  (004 absent: rolled back)
+
+=== PG 3. Non-transactional migration: partial failure, recording, repair ===
+  a) whole file as one simple-protocol string: 25001 CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+  b) inside a transaction: 25001 CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+  c) naive ';' split of a DO block gives 4 pieces; first piece runs as: 42601 unterminated dollar-quoted string at or near "$$ begin perform 1"
+     -> the prototype uses one statement per declared step instead of splitting SQL text
+  boundary snapshots for 3 steps: 54.5 ms
+
+  d) run steps: step 2 failed: could not create unique index "users_email_lower_key"
+     gate for next migration: 004_indexes_concurrently status=failed completed=1 failed_step=2
+     live vs boundary after step 1:
+       + extra in live:   index users_email_lower_key
+           live:     CREATE UNIQUE INDEX users_email_lower_key ON public.users USING btree (lower(email))  [INVALID]
+
+  e) bad repair: replace the invalid index with a non-unique one, then resume
+     REFUSED: live matches no step boundary. Closest is after step 1:
+      + extra in live:   index users_email_lower_key
+          live:     CREATE INDEX users_email_lower_key ON public.users USING btree (lower(email))
+
+  f) good repair: fix duplicate data, drop the invalid leftover, then resume
+     resumed at step 2: applied; target verification: matches
+     gate for next migration: open
+
+  g) crash after step 1 executed but before its history update
+     naive retry of step 1: 42P07 relation "users_nickname_idx" already exists
+     resumed at step 2 (history said 0; catalog says 1): applied; target verification: matches
+
+  h) applier dies during step 2 (build cancelled while waiting on a concurrent writer)
+     build: 57014 canceling statement due to user request
+     live vs boundary after step 1:
+       + extra in live:   index users_email_lower_key
+           live:     CREATE UNIQUE INDEX users_email_lower_key ON public.users USING btree (lower(email))  [INVALID]
+     REFUSED: live matches no step boundary. Closest is after step 1:
+      + extra in live:   index users_email_lower_key
+          live:     CREATE UNIQUE INDEX users_email_lower_key ON public.users USING btree (lower(email))  [INVALID]
+     after dropping the leftover: resumed at step 2: applied; target verification: matches
+
+=== SQLite 1. Exact drift: live catalog vs replayed history ===
+  coverage: table/index/trigger/view CREATE text (token-normalised), column (table_xinfo), index meta (index_list/index_xinfo), foreign key (foreign_key_list), sqlite_sequence high-water mark
+
+  [clean] (no drift)  drift=false  shadow replay+snapshot 1.2 ms, live snapshot 0.4 ms
+    no differences
+
+  [hotfix index] (extra index)  drift=true  shadow replay+snapshot 1.2 ms, live snapshot 0.5 ms
+    + extra in live:   index-meta users_created_idx
+        live:     on users(created_at) unique=0 origin=c partial=0
+    + extra in live:   index users_created_idx
+        live:     create index users_created_idx on users ( created_at )
+
+  [check re-spelled via rebuild] (token-normalised: no drift)  drift=false  shadow replay+snapshot 0.8 ms, live snapshot 0.4 ms
+    no differences
+
+  [unique constraint renamed via rebuild] (name lives only in table text)  drift=true  shadow replay+snapshot 0.6 ms, live snapshot 0.4 ms
+    ~ table users
+        expected: create table users ( id integer primary key autoincrement , email text not null , nickname text , age integer constraint users_age_check check ( age > = 0 ) , created_at integer not null default ( unixepoch ( ) * 1000 ) , constraint users_email_key unique ( email ) )
+        live:     create table users ( id integer primary key autoincrement , email text not null , nickname text , age integer constraint users_age_check check ( age > = 0 ) , created_at integer not null default ( unixepoch ( ) * 1000 ) , constraint users_email_unique unique ( email ) )
+
+  [column added] (column + table text)  drift=true  shadow replay+snapshot 0.6 ms, live snapshot 0.4 ms
+    + extra in live:   column users.locale
+        live:     TEXT null default=null pk=0 hidden=0
+    ~ table users
+        expected: create table users ( id integer primary key autoincrement , email text not null , nickname text , age integer constraint users_age_check check ( age > = 0 ) , created_at integer not null default ( unixepoch ( ) * 1000 ) , constraint users_email_key unique ( email ) )
+        live:     create table users ( id integer primary key autoincrement , email text not null , nickname text , age integer constraint users_age_check check ( age > = 0 ) , created_at integer not null default ( unixepoch ( ) * 1000 ) , locale text , constraint users_email_key unique ( email ) )
+
+  [sequence advanced] (high-water mark)  drift=true  shadow replay+snapshot 0.6 ms, live snapshot 0.4 ms
+    + extra in live:   sequence users
+        live:     high-water 1
+
+  catalog view of the table-level unique constraint 'users_email_key':
+    index_list(users): [{"name":"sqlite_autoindex_users_1","origin":"u"}]
+    duplicate insert:  UNIQUE constraint failed: users.email
+    check violation:   CHECK constraint failed: users_age_check
+    named unique index violation: UNIQUE constraint failed: users.nickname
+
+  cost at scale (synthetic history in :memory:):
+    N=50: replay 2.2 ms; snapshot 2.1 ms (499 facts)
+    N=200: replay 8.0 ms; snapshot 5.5 ms (1999 facts)
+
+=== SQLite 2. Handwritten SQL replayed on a disposable copy vs declared target ===
+
+  [rename (native)] 2.1 ms  rename probe: ["Ada","Bob"]
+    schema delta keys: -column users.nickname, +column users.display_name, ~table users
+
+  [drop + add (native)] 1.0 ms  rename probe: [null,null]
+    schema delta keys: -column users.nickname, +column users.display_name, ~table users
+
+=== SQLite 4. Table rebuild: nickname NOT NULL default '', age check >= 13 ===
+
+  a) naive rebuild inside one transaction, foreign_keys = on
+     seed 100000 users / 200000 orders: 557.2 ms
+     before: users=99995 orders=199990 checksum=d8cba2369522 sqlite_sequence=100000 fk_errors=0 foreign_keys=1
+      objects: index orders_user_idx, index sqlite_autoindex_users_1, table orders, table users, trigger users_email_lower, view big_spenders
+     result: error in view big_spenders: no such table: main.users
+     after:  users=99995 orders=199990 checksum=d8cba2369522 sqlite_sequence=100000 fk_errors=0 foreign_keys=1
+      objects: index orders_user_idx, index sqlite_autoindex_users_1, table orders, table users, trigger users_email_lower, view big_spenders
+
+  b) naive rebuild, view dropped first, foreign_keys = on
+     before: users=99995 orders=199990 checksum=759a2ddf65da sqlite_sequence=100000 fk_errors=0 foreign_keys=1
+      objects: index orders_user_idx, index sqlite_autoindex_users_1, table orders, table users, trigger users_email_lower, view big_spenders
+     result: (no error)
+     after:  users=99995 orders=0 checksum=c382bad520b8 sqlite_sequence=99995 fk_errors=0 foreign_keys=1
+      objects: index orders_user_idx, index sqlite_autoindex_users_1, table orders, table users
+
+  c) naive rebuild, view dropped first, foreign_keys = off (no dependency or sequence handling)
+     before: users=99995 orders=199990 checksum=5baf2b4c5c80 sqlite_sequence=100000 fk_errors=0 foreign_keys=1
+      objects: index orders_user_idx, index sqlite_autoindex_users_1, table orders, table users, trigger users_email_lower, view big_spenders
+     result: (no error)
+     after:  users=99995 orders=199990 checksum=5baf2b4c5c80 sqlite_sequence=99995 fk_errors=0 foreign_keys=1
+      objects: index orders_user_idx, index sqlite_autoindex_users_1, table orders, table users
+     next insert: id 99996 (deleted ids were 99996..100000), email stored as NEW@x.test
+
+  d) careful rebuild (nickname -> coalesce(nickname, ''))
+     before: users=99995 orders=199990 checksum=e109f313fb17 sqlite_sequence=100000 fk_errors=0 foreign_keys=1
+      objects: index orders_user_idx, index sqlite_autoindex_users_1, table orders, table users, trigger users_email_lower, view big_spenders
+     result: committed in 202.7 ms
+     after:  users=99995 orders=199990 checksum=e109f313fb17 sqlite_sequence=100000 fk_errors=0 foreign_keys=1
+      objects: index orders_user_idx, index sqlite_autoindex_users_1, table orders, table users, trigger users_email_lower, view big_spenders
+     live vs shadow target (sequence ignored):
+       no differences
+     check name kept:  CHECK constraint failed: users_age_check
+     unique kept:      UNIQUE constraint failed: users.email
+     next id: 100001 (trigger lowered email: true)
+     view works: (no error)
+     orders preserved: true
+
+  e) careful rebuild where existing data violates the new check
+     result: rolled back: CHECK constraint failed: users_age_check
+     unchanged: true; foreign_keys restored = 1
+
+  f) rebuild cost by size (careful procedure, file-backed, default journal)
+     users=10000: committed in 11.0 ms; pages 263 -> 401 (freelist 138)
+     users=100000: committed in 146.0 ms; pages 2860 -> 4322 (freelist 1462)
+     users=500000: committed in 505.8 ms; pages 14884 -> 22537 (freelist 7653)

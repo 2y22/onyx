@@ -93,6 +93,27 @@ The rules governing which **Delegations** may be issued, to whom, for which acti
 **Service Identity**:
 The logical identity of a service, shared across its replicas and independent of where they run.
 
+**Acting Service**:
+The service whose permissions the recipient checks for a call, **Job** or **Message**. When intermediaries deliver work unchanged, the original producer remains the **Acting Service**.
+
+**Service Authentication**:
+The recipient’s verification of the **Acting Service**’s **Service Identity** using evidence it trusts independently of any **Delegation Credential**.
+
+**Service Trust Policy**:
+An **Application**’s declaration of which **Service Identities** a recipient trusts, which evidence it accepts and how current verification must be.
+
+**Delivery Intermediary**:
+A service that relays work on its way to the recipient. Its own **Service Identity** establishes who delivered the work, leaving the producer’s identity to be verified separately.
+
+**Signed Envelope**:
+A producer’s signed record of a **Job** or **Message** that binds its logical identity, original content, intended recipient and security context for a finite time. Delivery attempts share the same record.
+
+**Retired Signing Key**:
+A key withdrawn from signing whose earlier **Signed Envelopes** remain eligible for verification until they expire.
+
+**Revoked Signing Key**:
+A key whose **Signed Envelopes** are rejected regardless of when they were signed.
+
 **Attribution**:
 A record of who initiated a workflow. **Attribution** grants no permission to act on that party’s behalf.
 

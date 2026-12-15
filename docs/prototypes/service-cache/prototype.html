@@ -1,0 +1,137 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onyx · Service caching prototype</title>
+<style>
+body{margin:4% auto;width:92%;max-width:1100px;background:#f5f6f3;color:#192b29;font:16px/1.5 system-ui}
+h1,h2,p{margin:.5rem 0 1rem}small,strong{color:#006552}
+section,article{padding:18px;border:1px solid #ccd7d1;background:white;border-radius:12px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:12px}
+pre{overflow:auto;font:14px/1.55 monospace}button{font:inherit;color:inherit;padding:6px 12px;margin:3px;border:1px solid #acc2ba;border-radius:6px;background:white;cursor:pointer}
+button[aria-pressed=true],button:hover:enabled{background:#006552;color:white}button:disabled{opacity:.5;cursor:default}
+output{display:block;font-weight:bold;margin:12px 0;color:#006552}#state{white-space:pre-wrap;font:15px/1.7 monospace}
+</style>
+<small>ONYX / THROWAWAY API PROTOTYPE</small>
+<h1>Who decides when a price can be reused?</h1>
+<p>Does declaring a cached Service method save enough code to justify changing how calls run? Compare two designs for one SKU in two tenants. Both use the same simulated cache. The TypeScript and compiler diagnostics are proposals.</p>
+<section>
+<strong>Price lookup · SKU 7 · USD</strong>
+<div id="state"></div><output id="event" aria-live="polite"></output>
+<div id="actions"></div>
+</section>
+<section>
+<h2>Walk through a case</h2>
+<nav id="tabs"></nav><p id="hint"></p><div id="steps"></div>
+</section>
+<h2>Same contract, two ways to call it</h2>
+<p>Both inject dependencies through constructors. Prices binds Cache&lt;PriceKey, Money&gt; under prices/v1. PriceKey contains tenantId and sku. Authorization runs before every lookup. Both writers register <code>attempt.afterCommit(InvalidatePrice, key)</code> after a successful write. Neither design discovers writers.</p>
+<div class="grid">
+<article><strong>A · Explicit Cache Loader</strong>
+<pre>class LoadPrice extends CacheLoader&lt;PriceKey, Money&gt; {
+  constructor(private repo: PricesRepo) { super() }
+  load(key: PriceKey) {
+    return this.repo.read(key)
+  }
+}
+
+class PriceService {
+  constructor(private prices: Prices) {}
+  quote(key: PriceKey) {
+    return this.prices.load(key, LoadPrice)
+  }
+}</pre>
+The call shows the cache boundary. On a miss Onyx resolves LoadPrice in the load Operation. In a Transaction it resolves the loader in the caller’s Operation.</article>
+<article><strong>B · Compiler-assisted method</strong>
+<pre>abstract class PriceService {
+  static readonly cache = {
+    quote: { cache: Prices, source: PricesRepo,
+             read: "read" }
+  } as const
+
+  abstract quote(key: PriceKey): Promise&lt;Money&gt;
+}</pre>
+The Module selects a generated implementation of this contract. Its concrete quote method calls the same Cache with a generated loader. No proxy or rewrite. The entire argument is the key. This requires a new kind of generated Binding.</article>
+</div>
+<section><h2>What can compilation catch?</h2>
+<div id="checks"></div><pre id="example"></pre><output id="diagnostic"></output>
+<p>Both designs require reviewing the Repository and its dependencies. A read can hide a discount or record a view. Put every varying input in the key or cache only the base price. Run per-call effects outside the cache. Keep a named loader for multi-step reads. Skip caching when shared reuse is unsafe.</p>
+</section>
+<p>Simulation scope · One instance, one fresh entry per tenant, one active Transaction for A. Commit includes successful local invalidation. Time, outages, concurrency and delivery across instances are outside this demonstration. No compiler runs here.</p>
+<script>
+function initial(){
+  return {db:{A:100,B:180},cache:{},pending:null,loads:0,reads:0,event:'Ready. Both tenants sell SKU 7.'}
+}
+function next(previous,action){
+  if(action==='Reset') return initial()
+  const s=structuredClone(previous)
+  const tenant=action==='Read B'?'B':'A'
+  if(action==='Start write'){
+    if(s.pending!==null) s.event='Already editing A.'
+    else {s.pending=s.db.A+20;s.event='Staged a $20 increase for A. Invalidation awaits commit.'}
+  } else if(action==='Commit'||action==='Roll back'){
+    if(s.pending===null) s.event='No active Transaction.'
+    else {
+      if(action==='Commit'){
+        s.db.A=s.pending
+        delete s.cache.A
+        s.event='Commit confirmed. InvalidatePrice removed only A’s entry.'
+      } else s.event='Write and invalidation discarded. Existing snapshots survive.'
+      s.pending=null
+    }
+  } else if(action==='Read in Transaction'){
+    if(s.pending===null) s.event='Start a write first.'
+    else {s.reads++;s.event='Repository returned $'+s.pending+' inside the Transaction. No lookup or fill.'}
+  } else if(tenant in s.cache) s.event=tenant+' hit · $'+s.cache[tenant]+' · source method skipped.'
+  else {
+    s.reads++;s.loads++;s.cache[tenant]=s.db[tenant]
+    s.event=tenant+' miss · $'+s.cache[tenant]+' · independent load Operation completed.'
+  }
+  return s
+}
+</script>
+<script>
+const byId=id=>document.getElementById(id)
+const cases=[
+ ['Tenant isolation','Read the same SKU twice, then switch tenants. B must never receive A’s price.','Read A','Read A','Read B'],
+ ['Commit','Ordinary reads are separate callers. Only the writer sees the pending price.','Read A','Read B','Start write','Read in Transaction','Read A','Commit','Read A','Read B'],
+ ['Rollback','The pending price must never enter the shared cache.','Read A','Start write','Read in Transaction','Roll back','Read A'],
+ ['Illegal read','A caller cannot request a transactional read without a Transaction.','Read in Transaction']
+]
+let state,selected,index
+function button(parent,label,click,active){
+  const b=document.createElement('button')
+  b.textContent=label;b.onclick=click
+  if(active!==undefined)b.setAttribute('aria-pressed',active)
+  byId(parent).append(b);return b
+}
+function render(){
+  const s=state
+  byId('state').textContent=['A','B'].map(t=>'prices/v1 · '+t+' · 7    Database $'+s.db[t]+'    Cache '+(t in s.cache?'$'+s.cache[t]:'empty')).join('\n')+
+    '\nWriter A    '+(s.pending===null?'idle':'pending $'+s.pending+' · InvalidatePrice queued')+
+    '\nRepository reads '+s.reads+'    Shared loads '+s.loads
+  byId('event').textContent=s.event
+  byId('tabs').replaceChildren();byId('steps').replaceChildren()
+  cases.forEach(([name],i)=>button('tabs',name,()=>start(i),selected===i))
+  byId('hint').textContent=selected===null?'Free play. Choose a case to restart.':cases[selected][1]
+  if(selected!==null)cases[selected].slice(2).forEach((a,i)=>{
+    button('steps',(i<index?'✓ ':i+1+'. ')+a,()=>{state=next(state,a);index++;render()},i===index).disabled=i!==index
+  })
+}
+function start(i){selected=i;index=0;state=initial();render()}
+for(const a of ['Read A','Read B','Start write','Read in Transaction','Commit','Roll back','Reset'])
+  button('actions',a,()=>{selected=null;state=next(state,a);render()})
+const examples=[
+ ['Direct read','quote: { cache: Prices, source: PricesRepo, read: "read" }','Eligible for B if the Repository contract is accurate. The entire argument is the key.'],
+ ['Missing tenant','quote(sku: string)','Reject B · Prices requires PriceKey with tenantId and sku. An undeclared tenant dependency cannot be inferred.'],
+ ['Hidden discount','// Inside PricesRepo.read\nreturn price * this.currentCustomer.discount','Signature passes B · unsafe. A hit could return another customer’s price. Cache the base price and apply the discount per caller.'],
+ ['Side effect','this.audit.recordView(key)\nreturn this.repo.read(key)','Reject B · a declared cached method must be abstract. Record every view in the calling Service, outside the cached read.'],
+ ['Two sources','return combine(await this.repo.read(key),\n               await this.tax.read(key))','Reject B · only one source method is supported. Use A with an explicit loader if the key and invalidation cover both sources.'],
+ ['Wrong source','PricesRepo.read(key: PriceKey): Promise<string>','Reject B · the result must match Money. A compatible but incorrect source can still pass.']
+]
+function show(i){
+  byId('checks').replaceChildren()
+  examples.forEach(([name],j)=>button('checks',name,()=>show(j),i===j))
+  byId('example').textContent=examples[i][1];byId('diagnostic').textContent=examples[i][2]
+}
+start(0);show(0)
+</script>

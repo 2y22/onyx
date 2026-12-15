@@ -504,6 +504,12 @@ An infrastructure resource whose unavailability the **Application** explicitly h
 **Shutdown Report**:
 The final account of an **Application** shutdown, including resource cleanup outcomes, failures and unfinished work.
 
+**Email Template**:
+A reusable definition of an **Email Message**’s subject and bodies. The same template and supplied inputs produce the same content without consulting external services.
+
+**Email Renderer**:
+The component that turns an **Email Template** and its typed inputs into email content for preview or submission.
+
 **Email Message**:
 An immutable description of one email, including its sender, recipients, content, headers and attachments.
 

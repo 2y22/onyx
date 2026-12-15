@@ -212,6 +212,13 @@ The rules a proposed password must satisfy when a subject enrolls, changes or re
 An expiring, single-use secret that authorizes replacing a subject’s **Password Credential**.
 _Avoid_: Temporary password, login token
 
+**TOTP Credential**:
+A confirmed shared secret that lets an **Application** verify time-based one-time codes for one subject. A subject may have several, each independently removable. Replacing the secret creates a new credential.
+_Avoid_: TOTP authenticator, OTP device
+
+**TOTP Verification**:
+Short-lived, single-use proof that a subject supplied a valid, previously unused code for a specific **TOTP Credential** in the current **Operation**. Removing or replacing the credential invalidates the proof.
+
 **Session**:
 A server-side record of a caller’s continuing authentication, referenced by an opaque Session ID. It holds a subject reference and **Session Attributes**, never an **Identity**, and revoking it takes effect for later **Operations**.
 _Avoid_: Login, session state

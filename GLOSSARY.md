@@ -666,6 +666,10 @@ An independently versioned, optional capability maintained by Onyx and available
 **Ecosystem Snapshot**:
 An exact combination of Bun, **Core**, compiler, CLI and **First-party Package** versions that Onyx has tested together for a coordinated release.
 
+**Package Role**:
+What an Onyx package declares itself to be, which decides the package boundaries it must keep: **Core**, tooling (compiler, CLI, testing, generators, inspection), a transport (HTTP, SSE, WebSockets, RPC) or another capability.
+_Avoid_: package type, package kind
+
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 

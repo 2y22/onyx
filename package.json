@@ -20,6 +20,7 @@
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit -p .",
     "check:workspace": "bun scripts/check-workspace.ts",
+    "check:boundaries": "bun scripts/check-boundaries.ts",
     "release:bump": "bun scripts/release-bump.ts"
   },
   "devDependencies": {

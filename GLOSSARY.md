@@ -675,7 +675,7 @@ A database rejection of a write that names the declared constraint it broke, suc
 A retryable failure of a **Transaction** caused by competing work, such as a lock timeout, deadlock or serialization failure. The application service decides whether to retry.
 
 **Schema Requirement**:
-The database tables, columns, types, nullability and named constraints a **Module** needs from one database, and whether it reads, inserts into or updates each table. A live schema is compatible when it satisfies every Schema Requirement bound to it, even if it contains more.
+The database tables, columns, types, nullability and named constraints a **Module** needs from one database, and whether it reads, inserts into or updates each table. On a document database it lists collections and named indexes instead. A live schema is compatible when it satisfies every Schema Requirement bound to it, even if it contains more.
 _Avoid_: Expected schema, schema snapshot
 
 **Schema Check Report**:

@@ -147,6 +147,15 @@ A participant that detects credentials and verifies them to establish an **Ident
 **Authorization Policy**:
 A rule that determines whether a caller may perform an **Operation** using the caller’s **Identity**, validated business input or both. A rule may also apply to anonymous callers.
 
+**Proxy Policy**:
+The **Application**’s rule for admitting direct requests and deciding which network peers may supply forwarding information.
+
+**Client Connection**:
+An immutable view of one HTTP request’s immediate peer, resolved client address, whether trusted forwarding was used and the **External Origin** when available. All consumers share the same view under the **Proxy Policy**.
+
+**External Origin**:
+The validated public scheme, host and effective port of the request’s destination. The browser’s Origin header describes the request’s source.
+
 **Rate Limit**:
 A rule that bounds how often a group of requests may proceed. Several **Rate Limits** can apply to the same request.
 

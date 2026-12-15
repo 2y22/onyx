@@ -79,6 +79,20 @@ A participant that detects credentials and verifies them to establish an **Ident
 **Authorization Policy**:
 A rule that determines whether a caller may perform an **Operation** using the caller’s **Identity**, validated business input or both. A rule may also apply to anonymous callers.
 
+**Password Credential**:
+The stored record that lets an **Application** verify a password for one of its subjects.
+_Avoid_: User account, password
+
+**Password Verification**:
+Short-lived proof that a subject supplied the correct password for a specific version of a **Password Credential**. Replacing or removing the password invalidates the proof, while upgrading the hash preserves it.
+
+**Password Policy**:
+The rules a proposed password must satisfy when a subject enrolls, changes or resets a password. A later policy change does not invalidate an existing **Password Credential**.
+
+**Password Reset Credential**:
+An expiring, single-use secret that authorizes replacing a subject’s **Password Credential**.
+_Avoid_: Temporary password, login token
+
 **Session**:
 A server-side record of a caller’s continuing authentication, referenced by an opaque Session ID. It holds a subject reference and **Session Attributes**, never an **Identity**, and revoking it takes effect for later **Operations**.
 _Avoid_: Login, session state

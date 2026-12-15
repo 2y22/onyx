@@ -600,6 +600,13 @@ A database rejection of a write that names the declared constraint it broke, suc
 **Transaction Conflict**:
 A retryable failure of a **Transaction** caused by competing work, such as a lock timeout, deadlock or serialization failure. The application service decides whether to retry.
 
+**Schema Requirement**:
+The database tables, columns, types, nullability and named constraints a **Module** needs from one database, and whether it reads, inserts into or updates each table. A live schema is compatible when it satisfies every Schema Requirement bound to it, even if it contains more.
+_Avoid_: Expected schema, schema snapshot
+
+**Schema Check Report**:
+The read-only account of whether a live database satisfies its **Schema Requirements**, listing each item as satisfied, incompatible or unverifiable together with the **Module** that requires it.
+
 **Local Infrastructure**:
 The services Onyx provisions for development or testing. Each worktree has independent development data, and each **Test Application** gets isolated data by default.
 

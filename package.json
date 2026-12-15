@@ -1,0 +1,32 @@
+{
+  "name": "onyx-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/*"
+  ],
+  "onyx": {
+    "lockstep": {
+      "core": "packages/core",
+      "compiler": "packages/compiler",
+      "cli": "packages/cli"
+    }
+  },
+  "scripts": {
+    "verify": "bun scripts/verify.ts",
+    "test": "bun test",
+    "lint": "biome ci --error-on-warnings .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit -p .",
+    "check:workspace": "bun scripts/check-workspace.ts",
+    "release:bump": "bun scripts/release-bump.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/bun": "1.4.5",
+    "@types/semver": "7.8.0",
+    "semver": "7.8.6",
+    "typescript": "7.0.2"
+  }
+}

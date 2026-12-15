@@ -1,0 +1,60 @@
+# Onyx
+
+A Bun workspace that holds the three lockstep packages of Onyx:
+
+| Directory           | Package (provisional name) | Role                                                   |
+| ------------------- | -------------------------- | ------------------------------------------------------ |
+| `packages/core`     | `@onyx/core`               | **Core**. An Application depends on it at runtime.     |
+| `packages/compiler` | `@onyx/compiler`           | The compiler. A development dependency only.           |
+| `packages/cli`      | `@onyx/cli`                | The local CLI (`onyx`). A development dependency only. |
+
+Production launch needs neither the compiler nor the CLI. Capability packages such as HTTP or Persistence belong to their own specifications and are not part of this workspace.
+
+## Setup
+
+Install the exact Bun version pinned in `packageManager` in `package.json`. It is currently 1.4.5:
+
+```sh
+curl -fsSL https://bun.com/install | bash -s "bun-v1.4.5"
+```
+
+Bun itself doesn't enforce the pin, so `bun run verify` checks it and fails on any other version.
+
+## Verify (the definition of green)
+
+```sh
+bun run verify
+```
+
+This is the only command CI runs (`.github/workflows/ci.yml`, on every pull request and on pushes to `main`). In order, it:
+
+1. deletes `node_modules` and runs a clean `bun install --frozen-lockfile`;
+2. runs `bun run check:workspace`, the lockstep check (below);
+3. runs `bun run lint`, which is `biome ci --error-on-warnings` (lint and format);
+4. runs `bun run typecheck`, which is `tsc --noEmit` on TypeScript 7;
+5. runs `bun test`, including a production-only install of a fixture Application built from packed tarballs.
+
+Run `bun run format` to apply Biome's fixes.
+
+## Lockstep versions
+
+Core, the compiler and the CLI always carry one exact version. `onyx.lockstep` in the root `package.json` lists their directories. `bun run check:workspace` (`scripts/lockstep.ts`) fails when:
+
+- one package's version drifts from Core's;
+- a dependency among the three is anything but the exact shared version (no `^`, `~`, ranges or `workspace:` specs);
+- Core depends on the compiler or the CLI;
+- the workspace contains a package that isn't one of the three;
+- `bun.lock` still records an old version (a frozen install does not catch this);
+- the running Bun differs from the pinned version.
+
+To release a new version, bump all three together:
+
+```sh
+bun run release:bump <major|minor|patch|x.y.z>
+```
+
+The script rewrites the three versions and their internal dependencies, then refreshes `bun.lock`. Publishing to a registry is not set up yet.
+
+## Renaming the packages
+
+The package names are provisional. To rename one, change its `name` and the dependency keys that refer to it in `packages/*/package.json`, then search the repo for the old name (tests, fixtures, imports) and run `bun install`. Directory paths, and so `onyx.lockstep`, don't change.

@@ -73,6 +73,27 @@ The **Application**’s typed representation of the caller for one **Operation**
 **Authentication Mode**:
 The rule governing how an **Operation** treats credentials. Public ignores credentials, Optional verifies them when present, and Required demands valid credentials.
 
+**Provider Registration**:
+An **Application**’s named configuration for one relationship with an external OAuth or OpenID Connect provider. Several **Provider Registrations** can refer to the same provider.
+_Avoid_: Provider, provider instance
+
+**Authorization Attempt**:
+A single, short-lived exchange initiated by a browser through a **Provider Registration** for sign-in, account linking or delegated API access. Each attempt belongs to the initiating browser and can be completed only once.
+
+**External Account**:
+An account identified by a verified issuer and subject pair or an equivalent stable provider identifier. The **Application** decides which local subject, if any, it belongs to.
+_Avoid_: Email address, **Identity**
+
+**External Access Token**:
+A signed or opaque credential issued by an external authorization server for access to a protected API. Its verified claims can inform the **Application**’s **Identity** for an **Operation**.
+_Avoid_: ID token, **Access Token**
+
+**Delegated Grant**:
+Permission from a user for the **Application** to access an external resource on their behalf through a **Provider Registration**. It covers specific scopes and can outlive a local **Session**.
+
+**Credential Store**:
+The **Application**’s protected store for credentials that allow continued use of a **Delegated Grant**. It coordinates replacement of those credentials across replicas.
+
 **Authenticator**:
 A participant that detects credentials and verifies them to establish an **Identity** for an **Operation**.
 

@@ -132,6 +132,15 @@ A rule that bounds how often a group of requests may proceed. Several **Rate Lim
 **Rate Limit Key**:
 The value that determines which requests share a **Rate Limit**’s allowance, such as a client address or a tenant identifier.
 
+**API Key**:
+A reusable credential belonging to one personal or machine subject. Its identity and ownership survive secret rotation. The issuer may differ from the subject.
+
+**API Key Version**:
+One expiring secret of an **API Key**. During rotation, the current and previous versions may both be valid for a limited time.
+
+**API Key Scope**:
+An explicit limit on what an **API Key** permits. An action must fall within the key’s scopes and the subject’s current permissions.
+
 **Password Credential**:
 The stored record that lets an **Application** verify a password for one of its subjects.
 _Avoid_: User account, password

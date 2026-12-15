@@ -318,7 +318,7 @@ How exactly an **API Description** expresses a contract rule: exact, approximate
 The list of rules, outcomes and headers that an **API Description** or **Protocol Definition** expresses only approximately, opaquely or not at all, each traced to its source.
 
 **Generated Client**:
-Consumer code generated from an **Application** that calls its **Endpoints** and returns their declared outcomes as typed values.
+Consumer code generated from an **Application** that calls its HTTP and WebSocket **Endpoints** and returns their declared outcomes and messages as typed values.
 _Avoid_: SDK
 
 **API Version**:
@@ -601,6 +601,10 @@ The family of payload formats identified by one stable name across versions of a
 
 **Contract Version**:
 An immutable payload format within a **Message Contract**, identified by a positive integer.
+
+**Contract Package**:
+A generated, versioned package of an **Application**'s broker-published **Message Contracts**, with which other **Applications** produce or consume them under their own delivery guarantees.
+_Avoid_: Broker client, SDK
 
 **Upcaster**:
 A mapping from an older **Contract Version** to a newer one of the same **Message Contract**. It preserves the original delivery’s payload, **Message ID** and ordering metadata.

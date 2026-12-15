@@ -329,6 +329,15 @@ A class registered by a **Module** to process a particular kind of **Job**. Each
 **Job Context**:
 The information a **Job Handler** receives about one attempt, including the job’s identity, the attempt and its cancellation signal.
 
+**Local Event**:
+An immutable, typed notification raised within one running **Application** for zero or more **Local Event Handlers**. Delivery is immediate or follows a confirmed **Transaction** commit, with no persistence or replay.
+
+**Local Event Publisher**:
+A **Scoped** dependency through which the owning **Module** raises one kind of **Local Event**. Exposing the event lets other **Modules** subscribe, while publication remains with the owner.
+
+**Local Event Handler**:
+A class registered by a **Module** to receive a **Local Event** within the publisher’s **Operation**. A **Module** can subscribe to another **Module**’s **Local Event** only when its owner explicitly exposes it.
+
 **Message**:
 A notification routed to matching subscriptions. Each subscription has its own delivery outcome for the same **Message ID**.
 
@@ -487,13 +496,13 @@ A value that strictly increases with each successful acquisition of a **Fenced L
 A caller-owned claim from one successful acquisition of a **Distributed Lock** or **Fenced Lock**. Release or loss of ownership permanently invalidates it.
 
 **Lifetime**:
-The rule that determines when an instance of a **Binding**, **Endpoint**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task** is shared or reused.
+The rule that determines when an instance of a **Binding**, **Endpoint**, **Local Event Handler**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task** is shared or reused.
 
 **Singleton**:
-A **Lifetime** in which an **Application** shares one instance of a given **Binding**, **Endpoint**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task** across **Operations**. Each isolated runtime has its own **Application** and its own instances.
+A **Lifetime** in which an **Application** shares one instance of a given **Binding**, **Endpoint**, **Local Event Handler**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task** across **Operations**. Each isolated runtime has its own **Application** and its own instances.
 
 **Scoped**:
-A **Lifetime** in which each **Operation** has its own instance of a given **Binding**, **Endpoint**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task**, shared within that **Operation**.
+A **Lifetime** in which each **Operation** has its own instance of a given **Binding**, **Endpoint**, **Local Event Handler**, **Job Handler**, **Message Handler**, **Event Handler** or **Scheduled Task**, shared within that **Operation**.
 
 **Transient**:
 A **Lifetime** in which each injection of a **Binding** supplies a fresh instance.

@@ -289,6 +289,17 @@ The list of rules, outcomes and headers that an **API Description** or **Protoco
 Consumer code generated from an **Application** that calls its **Endpoints** and returns their declared outcomes as typed values.
 _Avoid_: SDK
 
+**API Version**:
+A labelled group of HTTP **Endpoints** published together under one path prefix, which changes only compatibly once stable. It is the HTTP counterpart of an **RPC Service** namespace.
+_Avoid_: Revision, release
+
+**API Baseline**:
+The accepted record of what a published **API Version** or **RPC Service** promises to existing clients, against which every later change is judged.
+_Avoid_: Snapshot, lockfile
+
+**Breaking Change**:
+A change after which an existing client of an **API Version** or **RPC Service** can no longer exchange some value it could before. It requires a new **API Version** or namespace.
+
 **Outbound Call**:
 One request by an **Application** to an external HTTP service. It has one outcome and shares its time budget across all **Outbound Attempts**, including the waits between them.
 

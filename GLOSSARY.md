@@ -350,6 +350,13 @@ The largest complete WebSocket message a connection accepts. A larger message cl
 An optional typed envelope negotiated for a WebSocket connection. It adds correlation, per-message cancellation and typed replies and errors to raw messages.
 _Avoid_: RPC envelope
 
+**Stream Window**:
+The items and bytes that one side of a multiplexed **Message Protocol** stream may still send in one direction before the receiver grants more credit. A stalled stream exhausts only its own **Stream Window**.
+_Avoid_: buffer, quota
+
+**Connection Window**:
+The bytes of stream data that one side may still send across all streams on a multiplexed **Message Protocol** connection before the receiver grants more credit. It bounds the receiver's **Inbound Queue** without pausing reads.
+
 **RPC Service**:
 A versioned public namespace that groups related **RPC Methods**.
 

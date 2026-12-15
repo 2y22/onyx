@@ -178,7 +178,7 @@ One expiring secret of an **API Key**. During rotation, the current and previous
 An explicit limit on what an **API Key** permits. An action must fall within the key’s scopes and the subject’s current permissions.
 
 **Authentication Challenge**:
-An expiring attempt to satisfy a **Factor Policy** for login or step-up across one or more **Operations**. It can complete only once.
+An expiring attempt to satisfy a **Factor Policy** for login, **Step-up** or recovery across one or more **Operations**. It can complete only once.
 
 **Authentication Verification**:
 Short-lived, single-use proof that a subject completed an **Authentication Challenge**. It is valid only in the **Operation** that completed the challenge and only for the challenge’s purpose.
@@ -293,6 +293,9 @@ The declaration of what an **Endpoint** promises to return to a client. For an o
 
 **Wire Name**:
 The external name of a contract field in input, output and validation paths. It can differ from the name the **Application** uses.
+
+**Structural Limit**:
+A bound on the nesting, collection sizes or total number of values in an input. In JSON, it applies even to values that a later occurrence of the same key replaces.
 
 **Field Constraint**:
 A rule that limits which values a contract field accepts without changing those values.

@@ -157,10 +157,13 @@ An immutable view of one HTTP request’s immediate peer, resolved client addres
 The validated public scheme, host and effective port of the request’s destination. The browser’s Origin header describes the request’s source.
 
 **Rate Limit**:
-A rule that bounds how often a group of requests may proceed. Several **Rate Limits** can apply to the same request.
+A rule that bounds how often a group of requests or WebSocket messages may proceed. Consumed allowance is never returned. Several **Rate Limits** can apply to the same request or message.
+
+**Concurrency Limit**:
+A rule that bounds how many WebSocket connections or **SSE Subscriptions** sharing one key may be open at once. Each admitted connection holds a slot until its final cleanup, then returns it.
 
 **Rate Limit Key**:
-The value that determines which requests share a **Rate Limit**’s allowance, such as a client address or a tenant identifier.
+The value that determines what shares a **Rate Limit**’s or **Concurrency Limit**’s allowance, such as a client address, a tenant identifier or a single WebSocket connection.
 
 **API Key**:
 A reusable credential belonging to one personal or machine subject. Its identity and ownership survive secret rotation. The issuer may differ from the subject.

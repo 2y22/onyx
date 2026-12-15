@@ -219,6 +219,24 @@ _Avoid_: TOTP authenticator, OTP device
 **TOTP Verification**:
 Short-lived, single-use proof that a subject supplied a valid, previously unused code for a specific **TOTP Credential** in the current **Operation**. Removing or replacing the credential invalidates the proof.
 
+**Recovery Code**:
+A single-use secret from a subject’s **Recovery Code Set** that counts as evidence only for recovery, never for login or **Step-up**.
+_Avoid_: Backup code
+
+**Recovery Code Set**:
+The group of **Recovery Codes** issued to one subject at the same time. A subject has at most one active set, and activating a new set invalidates every unused code in the previous one.
+_Avoid_: Backup codes
+
+**Recovery Code Verification**:
+Short-lived, single-use proof that a subject supplied an unused **Recovery Code** in the current **Operation**. Consuming the code happens at verification, so the code cannot be used again even if the challenge fails.
+
+**Recovery Grant**:
+Short-lived permission, obtained by completing a recovery **Authentication Challenge**, to manage one subject’s authentication factors and **Recovery Code Set**. It authorizes nothing else and is never a **Session**.
+
+**Administrative Recovery Credential**:
+An expiring, single-use secret that an authorized administrator issues so a subject can start recovery without their lost factors. The administrator never sees or changes the subject’s factors.
+_Avoid_: Reset token, temporary password
+
 **Session**:
 A server-side record of a caller’s continuing authentication, referenced by an opaque Session ID. It holds a subject reference and **Session Attributes**, never an **Identity**, and revoking it takes effect for later **Operations**.
 _Avoid_: Login, session state

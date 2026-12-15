@@ -366,6 +366,18 @@ A passive participant that an **Application** connects through an **Integration*
 **Operation Report**:
 The final, read-only account of one **Operation**, delivered to **Operation Observers** exactly once after cleanup. It records how the **Operation** ended, its execution, business and transport outcomes and any recovery and cleanup failures.
 
+**Security Event**:
+A structured account of a security decision or occurrence that the **Application** can use for monitoring and investigation. Delivery is best-effort.
+
+**Audit Record**:
+Durable, append-only evidence of an intent, attempt or outcome for which Onyx or the **Application** requires accountability. A record of intent alone leaves the outcome unknown.
+
+**Audited Action**:
+An action whose execution Onyx governs under a mandatory audit policy. The policy specifies which **Audit Records** must exist before execution or commit and which outcomes must be recorded afterward.
+
+**Retention Hold**:
+A suspension of deletion for selected **Audit Records** that remains in effect until an authorized actor releases it.
+
 **Application Error**:
 An expected business failure that a service returns as part of a **Result**. Its internal code identifies the failure within the **Application** independently of what a client may see.
 

@@ -677,6 +677,17 @@ _Avoid_: Expected schema, schema snapshot
 **Schema Check Report**:
 The read-only account of whether a live database satisfies its **Schema Requirements**, listing each item as satisfied, incompatible or unverifiable together with the **Module** that requires it.
 
+**Schema Drift**:
+A difference between a live database and the state its applied migrations should produce. Onyx checks only the object kinds it covers and reports every other kind as not covered. Unlike a failed **Schema Requirement**, an extra table or index also counts as drift.
+_Avoid_: Schema mismatch
+
+**Shadow Database**:
+A disposable database that never holds application data. Onyx replays migrations on it to find the state they should produce.
+_Avoid_: Scratch database, temp database
+
+**Migration Step**:
+One statement of a non-transactional migration, applied and recorded on its own. An interrupted migration resumes only after the step whose expected state the live database matches exactly.
+
 **Local Infrastructure**:
 The services Onyx provisions for development or testing. Each worktree has independent development data, and each **Test Application** gets isolated data by default.
 

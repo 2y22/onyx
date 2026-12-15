@@ -391,13 +391,25 @@ A participant that translates an **Application Error** into an HTTP response, an
 An application-defined **Dependency Contract** for reading or writing domain data. Its implementation determines how the data is stored.
 
 **Unit of Work**:
-An optional scope in which the Onyx ORM tracks the identity of domain objects and detects changes to them. The application service retains control of the **Transaction**.
+An optional scope in which the Onyx ORM shares **Tracked Objects** and detects changes to their mapped values. The application service retains control of the **Transaction**.
+
+**Tracked Object**:
+The instance shared by participating **Repositories** for one mapping and primary key in a **Unit of Work**.
+
+**Stale Object**:
+A **Tracked Object** whose mapped values may no longer reflect the database after a direct write. Staleness is independent of whether the object has pending changes.
+
+**Detached Object**:
+A formerly tracked instance whose changes are no longer included in its **Unit of Work**.
 
 **Transaction**:
 A unit of work explicitly bounded by an application service within an **Operation**. Participating changes to one transactional database commit or roll back together, even across **Modules**.
 
 **Transaction Manager**:
 A **Scoped** dependency through which application services control **Transactions** and **Repositories** automatically join the active **Transaction** for their database.
+
+**Savepoint**:
+A boundary within a **Transaction** to which database changes and any participating **Unit of Work** can roll back together while preserving earlier work.
 
 **Rollback-only**:
 The state of a **Transaction** that can no longer commit. When a participant requests rollback, the outermost owner must roll back even if it handles the original failure.

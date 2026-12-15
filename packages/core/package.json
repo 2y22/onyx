@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "description": "Onyx Core: the runtime part of Onyx that every Application depends on.",
   "type": "module",
+  "onyx": {
+    "role": "core"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./package.json": "./package.json"

@@ -134,7 +134,7 @@ function lockMatches(entry: Manifest | undefined, manifest: Manifest, names: Set
 const ROLES: readonly Role[] = ["core", "compiler", "cli"];
 
 /** Workspace member directories, relative to `root`, matched by the root `workspaces` globs. */
-function workspaceMembers(root: string, patterns: string[]): string[] {
+export function workspaceMembers(root: string, patterns: string[]): string[] {
   const members = new Set<string>();
   for (const pattern of patterns) {
     const glob = new Bun.Glob(`${normalize(pattern)}/package.json`);

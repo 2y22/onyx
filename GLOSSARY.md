@@ -304,8 +304,12 @@ An explicit mapping between a field’s external representation and the value th
 A failure to satisfy a contract, identified by its source, field path and stable code. The path uses **Wire Names** and collection indices.
 
 **API Description**:
-The machine-readable description of an **Application**’s HTTP **Endpoints**, generated from its **Request Contracts**, **Response Contracts** and declared outcomes.
+The machine-readable description of an **Application**’s HTTP **Endpoints**, WebSocket **Endpoints** and broker-delivered **Jobs**, **Messages** and **Event Streams**, generated from their contracts and declared outcomes for one **Description Audience**.
 _Avoid_: Spec, schema, Swagger
+
+**Description Audience**:
+A named group of readers, such as public, partner or internal, for whom an **API Description** is generated. It controls only what is documented, never who may call.
+_Avoid_: Audience (alone), visibility
 
 **Description Fidelity**:
 How exactly an **API Description** expresses a contract rule: exact, approximate or opaque. An **API Description** never rejects a value the **Application** accepts.

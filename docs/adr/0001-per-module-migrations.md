@@ -1,0 +1,3 @@
+# Each Module owns its migrations
+
+Each Onyx **Module** owns an ordered chain of migrations, with one parent per migration and explicit cross-Module `after` edges. A database applies the chains of every Module bound to it in a deterministic order. We rejected the usual approach, one linear sequence per database as in Rails, Prisma, Drizzle, Flyway and Alembic, because packaged Modules must be able to ship their own schema, and a Module should own its database objects the same way it owns its Bindings. The cost is more complex ordering: Onyx must detect cycles, missing dependencies and forks within a Module. See [How should Onyx's migration engine generate, apply and recover migrations for PostgreSQL and SQLite?](https://github.com/2y22/onyx/issues/161).

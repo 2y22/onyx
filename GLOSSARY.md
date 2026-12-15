@@ -141,6 +141,15 @@ One expiring secret of an **API Key**. During rotation, the current and previous
 **API Key Scope**:
 An explicit limit on what an **API Key** permits. An action must fall within the key’s scopes and the subject’s current permissions.
 
+**Passkey Challenge**:
+An expiring, single-use challenge for one registration or authentication attempt. It belongs to one relying party, initiating client and purpose, and to a particular subject when known.
+
+**Passkey Credential**:
+A public-key credential registered to one **Application** subject for a relying party. A subject may have several, each independently revocable.
+
+**Passkey Verification**:
+Short-lived, single-use proof that a subject authenticated with a specific version of a **Passkey Credential** in the current **Operation**. Revocation invalidates the proof.
+
 **Password Credential**:
 The stored record that lets an **Application** verify a password for one of its subjects.
 _Avoid_: User account, password

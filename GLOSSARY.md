@@ -283,7 +283,7 @@ _Avoid_: Spec, schema, Swagger
 How exactly an **API Description** expresses a contract rule: exact, approximate or opaque. An **API Description** never rejects a value the **Application** accepts.
 
 **Fidelity Report**:
-The list of rules, outcomes and headers that an **API Description** expresses only approximately, opaquely or not at all, each traced to its source.
+The list of rules, outcomes and headers that an **API Description** or **Protocol Definition** expresses only approximately, opaquely or not at all, each traced to its source.
 
 **Generated Client**:
 Consumer code generated from an **Application** that calls its **Endpoints** and returns their declared outcomes as typed values.
@@ -389,6 +389,14 @@ A stored outcome returned for a repeated request without running the **RPC Metho
 
 **RPC Response Commitment**:
 The point at which a transport makes response metadata or data irreversible. The server can no longer replace the response, even if the caller has received nothing.
+
+**Protocol Definition**:
+The portable, language-neutral description of an **RPC Service**'s methods and messages, such as a .proto file, that standard generators in other languages consume. It is either generated from Onyx contracts or imported as their source.
+_Avoid_: proto schema, IDL
+
+**Field Number**:
+The stable, explicitly declared identifier of a contract field in a binary **Protocol Definition**. Once published, a number is never reused for a different field, and a removed field's number and name stay reserved.
+_Avoid_: tag
 
 **RPC Failure**:
 A failure to complete an **RPC Call** according to its contract, distinct from a declared **Application Error**. The caller may be unable to tell whether a remote write took effect.

@@ -126,6 +126,12 @@ A participant that detects credentials and verifies them to establish an **Ident
 **Authorization Policy**:
 A rule that determines whether a caller may perform an **Operation** using the caller’s **Identity**, validated business input or both. A rule may also apply to anonymous callers.
 
+**Rate Limit**:
+A rule that bounds how often a group of requests may proceed. Several **Rate Limits** can apply to the same request.
+
+**Rate Limit Key**:
+The value that determines which requests share a **Rate Limit**’s allowance, such as a client address or a tenant identifier.
+
 **Password Credential**:
 The stored record that lets an **Application** verify a password for one of its subjects.
 _Avoid_: User account, password

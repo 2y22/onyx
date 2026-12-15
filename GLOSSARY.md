@@ -108,6 +108,9 @@ A service that relays work on its way to the recipient. Its own **Service Identi
 **Signed Envelope**:
 A producer’s signed record of a **Job** or **Message** that binds its logical identity, original content, intended recipient and security context for a finite time. Delivery attempts share the same record.
 
+**Envelope Version**:
+An immutable format of the **Signed Envelope** itself, identified by a positive integer and independent of the **Contract Version** of the payload it carries.
+
 **Retired Signing Key**:
 A key withdrawn from signing whose earlier **Signed Envelopes** remain eligible for verification until they expire.
 

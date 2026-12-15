@@ -141,6 +141,21 @@ One expiring secret of an **API Key**. During rotation, the current and previous
 **API Key Scope**:
 An explicit limit on what an **API Key** permits. An action must fall within the key’s scopes and the subject’s current permissions.
 
+**Authentication Challenge**:
+An expiring attempt to satisfy a **Factor Policy** for login or step-up across one or more **Operations**. It can complete only once.
+
+**Authentication Verification**:
+Short-lived, single-use proof that a subject completed an **Authentication Challenge**. It is valid only in the **Operation** that completed the challenge and only for the challenge’s purpose.
+
+**Factor Policy**:
+An **Application** rule specifying acceptable combinations of independent authentication factors, their required properties and how recently they must have been verified.
+
+**Step-up**:
+Additional authentication for an already authenticated caller, scoped to one intended action by default. An **Application** may instead request time-limited elevation for a **Session** or **Access Token**.
+
+**Action Approval**:
+Short-lived, single-use evidence of **Step-up** for one subject, authentication context and intended action with specific validated inputs. The protected **Operation** still requires authorization.
+
 **Passkey Challenge**:
 An expiring, single-use challenge for one registration or authentication attempt. It belongs to one relying party, initiating client and purpose, and to a particular subject when known.
 

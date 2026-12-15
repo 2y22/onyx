@@ -106,7 +106,7 @@ An **Application**’s declaration of which **Service Identities** a recipient t
 A service that relays work on its way to the recipient. Its own **Service Identity** establishes who delivered the work, leaving the producer’s identity to be verified separately.
 
 **Signed Envelope**:
-A producer’s signed record of a **Job** or **Message** that binds its logical identity, original content, intended recipient and security context for a finite time. Delivery attempts share the same record.
+A producer’s signed record of a **Job**, **Message**, **Event Stream** record or broker **RPC** request or reply that binds its logical identity, exact payload bytes, intended audience (\`svc:\`, \`msg:\` or \`stream:\`) and security context for a finite time. Broker delivery attempts share the same record; broker RPC retries sign each fresh Attempt ID.
 
 **Envelope Version**:
 An immutable format of the **Signed Envelope** itself, identified by a positive integer and independent of the **Contract Version** of the payload it carries.

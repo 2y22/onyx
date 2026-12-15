@@ -1,0 +1,16 @@
+{
+  "name": "@onyx/compiler",
+  "version": "0.0.0",
+  "description": "The Onyx compiler. A development dependency; production launch does not need it.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@onyx/core": "0.0.0"
+  }
+}

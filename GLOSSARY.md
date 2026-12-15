@@ -371,6 +371,22 @@ The identifier of one **RPC Attempt**. It distinguishes replies to separate tran
 **Idempotency Key**:
 The identifier a caller supplies so a service can recognize repeated requests for the same business effect. Its protection depends on the service’s deduplication guarantee.
 
+**Idempotency Scope**:
+The context within which an **Idempotency Key** is unique. It always includes the caller, so two callers using the same key never share an outcome.
+
+**Request Fingerprint**:
+A protocol-independent digest of the values a caller explicitly supplied to an **RPC Method**. Reusing an **Idempotency Key** with a different **Request Fingerprint** is an **Idempotency Conflict**.
+
+**Idempotency Conflict**:
+A rejected request that reuses an **Idempotency Key** within its **Idempotency Scope** for a different **Request Fingerprint**. Nothing runs and no stored outcome is revealed.
+
+**Idempotency Record**:
+The durable claim on an **Idempotency Key** and the outcome stored with it, committed in the same **Transaction** as the business changes it protects. Once its retention period ends, a repeated request is treated as new.
+_Avoid_: idempotency cache
+
+**Replayed Outcome**:
+A stored outcome returned for a repeated request without running the **RPC Method** again. It is marked as replayed and still passes current authorization and field exposure rules.
+
 **RPC Response Commitment**:
 The point at which a transport makes response metadata or data irreversible. The server can no longer replace the response, even if the caller has received nothing.
 

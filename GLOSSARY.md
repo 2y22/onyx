@@ -408,6 +408,15 @@ An outcome in which Onyx cannot determine whether the database committed a **Tra
 **Transactional Outbox**:
 A durable record of messages awaiting publication, written in the same **Transaction** as the changes they describe.
 
+**Message Contract**:
+The family of payload formats identified by one stable name across versions of a **Job**, **Message** or event in an **Event Stream**.
+
+**Contract Version**:
+An immutable payload format within a **Message Contract**, identified by a positive integer.
+
+**Upcaster**:
+A mapping from an older **Contract Version** to a newer one of the same **Message Contract**. It preserves the original delivery’s payload, **Message ID** and ordering metadata.
+
 **Message ID**:
 The identity of one logical message across publication attempts and redeliveries. Each attempt has its own **Operation ID**.
 

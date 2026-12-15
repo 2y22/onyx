@@ -256,7 +256,7 @@ The total storage an **Application** allows for **Uploaded Files** held across a
 A single streaming HTTP **Operation** that delivers server-sent events to a client. Reconnecting starts a new **Operation**, even when delivery resumes from a previous event.
 
 **Resume Position**:
-The opaque, typed point in an **SSE Subscription**'s events after which a reconnecting client asks delivery to continue. It identifies a position, never grants access.
+The opaque, typed point after which a client asks an **SSE Subscription** or resumable **RPC Method** to continue delivery. It identifies a position and grants no access.
 _Avoid_: Cursor, last event ID
 
 **Replay Source**:
@@ -283,6 +283,33 @@ The largest complete WebSocket message a connection accepts. A larger message cl
 **Message Protocol**:
 An optional typed envelope negotiated for a WebSocket connection. It adds correlation, per-message cancellation and typed replies and errors to raw messages.
 _Avoid_: RPC envelope
+
+**RPC Service**:
+A versioned public namespace that groups related **RPC Methods**.
+
+**RPC Method**:
+A named remote operation with a declared input, output, set of public failures and streaming pattern. Each direction carries either one value or a stream of values.
+
+**RPC Call**:
+One logical invocation of an **RPC Method** by a client, including any retries.
+
+**RPC Attempt**:
+One effort to execute an **RPC Call** within its remaining deadline. Each execution on the server owns one **Operation** for its full lifetime, including streaming and cleanup.
+
+**Call ID**:
+The identifier shared by all attempts of one **RPC Call**.
+
+**Attempt ID**:
+The identifier of one **RPC Attempt**. It distinguishes replies to separate transmissions of the same **RPC Call**.
+
+**Idempotency Key**:
+The identifier a caller supplies so a service can recognize repeated requests for the same business effect. Its protection depends on the service’s deduplication guarantee.
+
+**RPC Response Commitment**:
+The point at which a transport makes response metadata or data irreversible. The server can no longer replace the response, even if the caller has received nothing.
+
+**RPC Failure**:
+A failure to complete an **RPC Call** according to its contract, distinct from a declared **Application Error**. The caller may be unable to tell whether a remote write took effect.
 
 **Worker**:
 The part of an **Application** that coordinates the execution of **Job Handlers**, **Message Handlers**, **Event Handlers** and **Scheduled Tasks** independently of HTTP.

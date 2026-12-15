@@ -11,6 +11,8 @@
     "src"
   ],
   "dependencies": {
-    "@onyx/core": "0.0.0"
+    "@humanwhocodes/momoa": "3.3.16",
+    "@onyx/core": "0.0.0",
+    "semver": "7.8.6"
   }
 }

@@ -55,6 +55,17 @@ bun run release:bump <major|minor|patch|x.y.z>
 
 The script rewrites the three versions and their internal dependencies, then refreshes `bun.lock`. Publishing to a registry is not set up yet.
 
+## `onyx check`
+
+An Application pins Core, the compiler and the CLI to one exact version in its `package.json` (Core under `dependencies`, the other two under `devDependencies`). Run the project-local CLI from the Application's directory:
+
+```sh
+bunx onyx check          # human-readable diagnostics on stderr
+bunx onyx check --json   # a versioned machine-readable report on stdout
+```
+
+The first check validates the toolchain. It rejects a range or other inexact pin, pins that disagree, installed versions that differ from each other or from the pins, and a CLI from outside the project (such as a global install) at a version other than the pin. When it fails, no later check runs. `onyx check` reports and never re-pins, installs or substitutes a version. The diagnostic format, its codes and how to add a check are in [docs/diagnostics.md](docs/diagnostics.md).
+
 ## Renaming the packages
 
 The package names are provisional. To rename one, change its `name` and the dependency keys that refer to it in `packages/*/package.json`, then search the repo for the old name (tests, fixtures, imports) and run `bun install`. Directory paths, and so `onyx.lockstep`, don't change.

@@ -688,6 +688,26 @@ _Avoid_: Scratch database, temp database
 **Migration Step**:
 One statement of a non-transactional migration, applied and recorded on its own. An interrupted migration resumes only after the step whose expected state the live database matches exactly.
 
+**Declared Schema**:
+The complete database state that a **Module**'s ORM mappings describe, including indexes. Migrations are generated from the difference between it and the state applied history produces. Unlike a **Schema Requirement**, it describes an exact target, not a minimum.
+_Avoid_: Schema snapshot, target schema
+
+**Managed Object**:
+A database object that a mapping declares or once declared. Only Managed Objects are changed or dropped by generated migrations; objects created by handwritten migrations are left alone.
+
+**Migration Baseline**:
+A recorded starting point that stands in for earlier migrations: either a squash of migrations every existing database has applied, or the adoption of a database whose live schema already matches it exactly.
+_Avoid_: Snapshot, initial migration
+
+**Migration Credential**:
+The database credential used to apply migrations, kept separate from the credential an **Application** uses at runtime.
+
+**Expand Migration**:
+A migration whose result still satisfies the **Schema Requirements** of the build currently serving traffic.
+
+**Contract Migration**:
+A migration that would make the build currently serving traffic incompatible, so it may run only after that build is retired or with an explicit acknowledgement.
+
 **Local Infrastructure**:
 The services Onyx provisions for development or testing. Each worktree has independent development data, and each **Test Application** gets isolated data by default.
 

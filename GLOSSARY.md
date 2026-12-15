@@ -588,6 +588,18 @@ An exact combination of Bun, **Core**, compiler, CLI and **First-party Package**
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 
+**Dialect**:
+The Onyx ORM's support for one SQL database, covering its SQL, value conversions, error classes and supported server versions. Features outside the **Portable Query Surface** are available only to sessions typed with that Dialect.
+
+**Portable Query Surface**:
+The ORM features that every first-party **Dialect** provides with identical observable results, nulls, ordering, errors and **Transaction** behavior.
+
+**Constraint Violation**:
+A database rejection of a write that names the declared constraint it broke, such as a unique key, reference, required value or check. A **Repository** can translate it into an **Application Error**.
+
+**Transaction Conflict**:
+A retryable failure of a **Transaction** caused by competing work, such as a lock timeout, deadlock or serialization failure. The application service decides whether to retry.
+
 **Local Infrastructure**:
 The services Onyx provisions for development or testing. Each worktree has independent development data, and each **Test Application** gets isolated data by default.
 

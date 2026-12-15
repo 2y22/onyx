@@ -70,6 +70,32 @@ An early response selected before the **Endpoint** handler runs. It skips the re
 **Identity**:
 The **Application**’s typed representation of the caller for one **Operation**. An **Operation** has at most one **Identity**, fixed once established. An anonymous caller has none.
 
+**Service Authority**:
+The permission a service exercises on its own behalf, including when it carries out an already approved business commitment.
+
+**Delegated Authority**:
+Permission for a service to act on a subject’s behalf in another **Operation**, limited by both parties’ permissions. It names the intended recipient, permitted actions, resource constraints and expiry.
+_Avoid_: **Delegated Grant**
+
+**Delegation**:
+A time-limited grant of **Delegated Authority**. It is tied to the originating **Session** or **Token Family** by default and may be independent when explicitly issued that way.
+
+**Delegation Credential**:
+Evidence of a **Delegation** presented to its intended recipient. The acting service must also establish its own identity.
+_Avoid_: **Access Token**
+
+**Delegation Store**:
+A shared record of **Delegations**, their parent relationships and their revocation status.
+
+**Delegation Policy**:
+The rules governing which **Delegations** may be issued, to whom, for which actions and resources, for how long and with what permission to delegate further.
+
+**Service Identity**:
+The logical identity of a service, shared across its replicas and independent of where they run.
+
+**Attribution**:
+A record of who initiated a workflow. **Attribution** grants no permission to act on that party’s behalf.
+
 **Authentication Mode**:
 The rule governing how an **Operation** treats credentials. Public ignores credentials, Optional verifies them when present, and Required demands valid credentials.
 

@@ -79,6 +79,48 @@ A participant that detects credentials and verifies them to establish an **Ident
 **Authorization Policy**:
 A rule that determines whether a caller may perform an **Operation** using the caller’s **Identity**, validated business input or both. A rule may also apply to anonymous callers.
 
+**Session**:
+A server-side record of a caller’s continuing authentication, referenced by an opaque Session ID. It holds a subject reference and **Session Attributes**, never an **Identity**, and revoking it takes effect for later **Operations**.
+_Avoid_: Login, session state
+
+**Session Attributes**:
+The immutable, **Application**-defined facts recorded when a **Session** is issued, such as authentication time or method.
+_Avoid_: Session data, session bag
+
+**Access Token**:
+A short-lived, self-contained signed credential. Revocation reaches it only through expiry.
+_Avoid_: JWT, bearer token
+
+**Refresh Token**:
+A stored, single-use credential that is exchanged for a new **Access Token** and a successor **Refresh Token**.
+
+**Token Family**:
+The chain of **Refresh Tokens** descended from one issuance. Revoking it invalidates every member.
+
+**Reuse Grace**:
+The short window in which presenting an already exchanged **Refresh Token** is rejected as superseded rather than treated as theft of its **Token Family**.
+
+**Rotation**:
+Replacing a **Session**’s ID with a new one, invalidating the old ID at once.
+
+**Revocation List**:
+An opt-in record of revoked **Access Tokens** that are not yet expired.
+
+**Revocation Latency**:
+The longest time a revoked **Session** may still authenticate new **Operations** because of cached lookups.
+
+**Revalidation Interval**:
+The longest time a long-lived connection may continue after its **Session** or credential stops being valid.
+
+**Key Set**:
+The signing key and accepted verification keys for **Access Tokens**, each identified by a key ID.
+
+**Idle Timeout**:
+The period after which an unrenewed **Session** expires. Renewal moves it forward but never beyond the **Absolute Lifetime**.
+
+**Absolute Lifetime**:
+The fixed latest expiry of a **Session**, set at issuance and never extended.
+
 **Completion Hook**:
 A **Hook** that observes the final outcome of an HTTP **Operation** exactly once before cleanup. It cannot change the response.
 

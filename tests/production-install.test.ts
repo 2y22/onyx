@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
 import { makeTempDir, removeDir, writeJson } from "./fixture-workspace.ts";
 
 const repoRoot = join(import.meta.dir, "..");
@@ -19,15 +27,36 @@ function run(cmd: string[], cwd: string) {
 }
 
 /** Packs a workspace package the way it would be published and returns the tarball path. */
-function pack(dir: string, destination: string): string {
+function pack(dir: string, destination: string, flags: string[] = []): string {
   const before = new Set(readdirSync(destination));
   run(
-    [process.execPath, "pm", "pack", "--destination", destination, "--quiet"],
-    join(repoRoot, dir),
+    [process.execPath, "pm", "pack", "--destination", destination, "--quiet", ...flags],
+    resolve(repoRoot, dir),
   );
   const tarball = readdirSync(destination).find((f) => f.endsWith(".tgz") && !before.has(f));
   if (!tarball) throw new Error(`bun pm pack wrote no tarball for ${dir}`);
   return join(destination, tarball);
+}
+
+/**
+ * Packs every third-party package the three depend on, transitively, from the copy the
+ * repository installed, and returns `file:` overrides for them.
+ */
+function packExternalDependencies(destination: string): Record<string, string> {
+  const overrides: Record<string, string> = {};
+  const pending = Object.values(packageDirs).map((dir) => resolve(repoRoot, dir));
+  while (pending.length > 0) {
+    const dir = pending.pop() as string;
+    const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    for (const name of Object.keys(manifest.dependencies ?? {})) {
+      if (name.startsWith("@onyx/") || name in overrides) continue;
+      const installedDir = realpathSync(join(dir, "node_modules", name));
+      // The installed copy is already built, as published; its own build scripts would need dev tools.
+      overrides[name] = `file:${pack(installedDir, destination, ["--ignore-scripts"])}`;
+      pending.push(installedDir);
+    }
+  }
+  return overrides;
 }
 
 function installed(): string[] {
@@ -43,9 +72,11 @@ beforeAll(() => {
   const core = `file:${pack(packageDirs.core, tarballs)}`;
   const compiler = `file:${pack(packageDirs.compiler, tarballs)}`;
   const cli = `file:${pack(packageDirs.cli, tarballs)}`;
+  const external = packExternalDependencies(tarballs);
 
   // A fixture Application: Core at runtime, the compiler and CLI for development only.
-  // The overrides point the tarballs' exact internal dependencies at the same tarballs, so no registry is involved.
+  // The overrides point the tarballs' exact internal dependencies at the same tarballs, and
+  // third-party dependencies at tarballs of their installed copies, so no registry is involved.
   app = join(work, "application");
   mkdirSync(app);
   writeJson(join(app, "package.json"), {
@@ -54,11 +85,21 @@ beforeAll(() => {
     type: "module",
     dependencies: { "@onyx/core": core },
     devDependencies: { "@onyx/compiler": compiler, "@onyx/cli": cli },
-    overrides: { "@onyx/core": core, "@onyx/compiler": compiler },
+    overrides: { ...external, "@onyx/core": core, "@onyx/compiler": compiler },
   });
   writeFileSync(
     join(app, "main.ts"),
     'import { version } from "@onyx/core";\nconsole.log("core", version);\n',
+  );
+  writeFileSync(
+    join(app, "diagnose.ts"),
+    [
+      'import { diagnosticReport, renderDiagnostics } from "@onyx/core";',
+      'const d = { code: "ONYX9999", severity: "error", title: "t", cause: "c", fix: "f" } as const;',
+      "console.log(renderDiagnostics([d]));",
+      'console.log(JSON.stringify(diagnosticReport("check", [d])));',
+      "",
+    ].join("\n"),
   );
   run([process.execPath, "install"], app);
 }, 60_000);
@@ -80,4 +121,14 @@ describe("a fixture Application", () => {
     const { version } = await Bun.file(join(repoRoot, packageDirs.core, "package.json")).json();
     expect(run([process.execPath, "--no-install", "main.ts"], app)).toBe(`core ${version}\n`);
   }, 30_000);
+
+  test("reports framework diagnostics from Core alone, with no observability package installed", () => {
+    // Runs after the production-only install above, so Core is the only package in node_modules.
+    const packages = readdirSync(join(app, "node_modules")).filter((f) => !f.startsWith("."));
+    expect(packages).toEqual(["@onyx"]);
+    expect(installed()).toEqual(["core"]);
+    const output = run([process.execPath, "--no-install", "diagnose.ts"], app);
+    expect(output).toContain("error ONYX9999 · t\n  cause: c\n  fix: f\n");
+    expect(output).toContain('"schema":"onyx.diagnostics","schemaVersion":1');
+  });
 });

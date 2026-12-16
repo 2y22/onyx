@@ -50,3 +50,5 @@ Checks and commands that judge versions (upgrade choices, the release matrix, `o
 ## What `onyx check` never does
 
 Only conflicts fail. `onyx check` reports, and never downgrades a package, overrides a requirement, disables an Extension or adds another Core to resolve a conflict.
+
+Only a conflict fails, and evidence never changes that. Every other relationship is reported as tested or untested, from the Compatibility Evidence in [docs/evidence.md](evidence.md).

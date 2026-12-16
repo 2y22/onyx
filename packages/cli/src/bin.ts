@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { join } from "node:path";
-import { runChecks } from "@onyx/compiler";
+import { checkApplication, renderCompatibility, summarizeCompatibility } from "@onyx/compiler";
 import { diagnosticReport, renderDiagnostics } from "@onyx/core";
 import manifest from "../package.json" with { type: "json" };
 
@@ -21,12 +21,20 @@ function check(options: string[]): number {
     console.error(`Unknown option "${unknown}".\n${USAGE}`);
     return 2;
   }
-  const diagnostics = runChecks(process.cwd(), { cli: runningCli });
-  const report = diagnosticReport("check", diagnostics);
+  const { diagnostics, compatibility } = checkApplication(process.cwd(), { cli: runningCli });
+  // The verdicts join the diagnostic report as an optional field, so its schemaVersion holds.
+  const report = {
+    ...diagnosticReport("check", diagnostics),
+    ...(compatibility && { compatibility }),
+  };
   if (options.includes("--json")) {
     console.log(JSON.stringify(report, null, 2));
-  } else if (diagnostics.length === 0) {
-    console.log("onyx check: no problems found.");
+    return report.ok ? 0 : 1;
+  }
+  if (compatibility?.relationships.length) process.stdout.write(renderCompatibility(compatibility));
+  const verdicts = compatibility ? summarizeCompatibility(compatibility) : "";
+  if (diagnostics.length === 0) {
+    console.log(`onyx check: no problems found${verdicts ? `; ${verdicts}` : ""}.`);
   } else {
     const errors = diagnostics.filter((d) => d.severity === "error").length;
     const warnings = diagnostics.length - errors;
@@ -34,7 +42,9 @@ function check(options: string[]): number {
       ...(errors ? [`${errors} ${errors === 1 ? "error" : "errors"}`] : []),
       ...(warnings ? [`${warnings} ${warnings === 1 ? "warning" : "warnings"}`] : []),
     ];
-    process.stderr.write(`${renderDiagnostics(diagnostics)}\nonyx check: ${counts.join(", ")}.\n`);
+    process.stderr.write(
+      `${renderDiagnostics(diagnostics)}\nonyx check: ${[counts.join(", "), verdicts].filter(Boolean).join("; ")}.\n`,
+    );
   }
   return report.ok ? 0 : 1;
 }

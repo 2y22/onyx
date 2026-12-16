@@ -1,0 +1,145 @@
+// Compatibility evidence: which exact versions were tested together, with what outcome and from
+// which source. The format is docs/evidence.md; where `onyx check` reads it is ADR-0010.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { InstalledPackage, InstalledTree } from "./installed-tree.ts";
+
+/** The file an evidence source ships at its package root. */
+export const EVIDENCE_FILE = "onyx-evidence.json";
+
+/** Bumped only when a change to the format could break a reader or a writer. */
+export const EVIDENCE_SCHEMA_VERSION = 1;
+
+/** Who produced a result: Onyx's own release testing, or a package's author. */
+export type EvidenceSource = "onyx-verification" | "author-reported";
+
+/** One run of one package's tests against one exact combination. */
+export interface EvidenceRecord {
+  /** The package whose tests ran, and its exact version. */
+  package: string;
+  version: string;
+  /** The exact Core, compiler and CLI versions it ran with. */
+  core: string;
+  compiler: string;
+  cli: string;
+  /** The exact Bun version it ran on. */
+  bun: string;
+  /** The exact version of every Onyx Package it declares that was installed for the run. */
+  dependencies?: Record<string, string>;
+  outcome: "passed" | "failed";
+  source: EvidenceSource;
+  /** Identifies the run that produced the result, such as a CI run URL. */
+  run: string;
+}
+
+export interface EvidenceFile {
+  schema: "onyx.evidence";
+  schemaVersion: typeof EVIDENCE_SCHEMA_VERSION;
+  records: EvidenceRecord[];
+}
+
+/** A record and the file it was read from, relative to the Application. */
+export interface LocatedRecord extends EvidenceRecord {
+  file: string;
+}
+
+/** Why an evidence file was not read, or which of its records were set aside. */
+export interface EvidenceProblem {
+  file: string;
+  cause: string;
+}
+
+export interface Evidence {
+  records: LocatedRecord[];
+  problems: EvidenceProblem[];
+}
+
+/**
+ * Validates a parsed evidence file. Unknown fields are ignored, so later format additions such as
+ * Ecosystem Snapshots don't break this reader; a record missing a field is not evidence.
+ */
+export function parseEvidence(
+  value: unknown,
+): { records: EvidenceRecord[]; invalid: number } | { error: string } {
+  if (!isObject(value) || value.schema !== "onyx.evidence")
+    return { error: 'it is not an evidence file: "schema" must be "onyx.evidence"' };
+  if (value.schemaVersion !== EVIDENCE_SCHEMA_VERSION)
+    return {
+      error: `its schemaVersion ${JSON.stringify(value.schemaVersion)} is not ${EVIDENCE_SCHEMA_VERSION}, the version this compiler reads`,
+    };
+  if (!Array.isArray(value.records)) return { error: '"records" must be a list' };
+  const records = value.records.filter(isRecord);
+  return { records, invalid: value.records.length - records.length };
+}
+
+/**
+ * Reads the evidence an Application's installed tree carries, with no network access (ADR-0010):
+ * the installed compiler's file holds Onyx's results, and an Onyx Package's own file holds its
+ * author's results about that package alone. A missing file is no evidence, never a problem.
+ */
+export function readEvidence(tree: InstalledTree, onyxPackages: InstalledPackage[]): Evidence {
+  const evidence: Evidence = { records: [], problems: [] };
+  for (const compiler of tree.named("@onyx/compiler")) read(compiler, true, evidence);
+  for (const pkg of onyxPackages) read(pkg, false, evidence);
+  return evidence;
+}
+
+function read(pkg: InstalledPackage, compiler: boolean, evidence: Evidence): void {
+  const file = pkg.relativeDir === "." ? EVIDENCE_FILE : `${pkg.relativeDir}/${EVIDENCE_FILE}`;
+  let text: string;
+  try {
+    text = readFileSync(join(pkg.dir, EVIDENCE_FILE), "utf8");
+  } catch {
+    return;
+  }
+  let parsed: ReturnType<typeof parseEvidence>;
+  try {
+    parsed = parseEvidence(JSON.parse(text));
+  } catch (error) {
+    parsed = { error: `it is not valid JSON (${(error as Error).message})` };
+  }
+  if ("error" in parsed) {
+    evidence.problems.push({ file, cause: parsed.error });
+    return;
+  }
+  if (parsed.invalid > 0)
+    evidence.problems.push({
+      file,
+      cause: `${parsed.invalid} of its records lack a required field or have one of the wrong type`,
+    });
+  let claimed = 0;
+  let foreign = 0;
+  for (const record of parsed.records) {
+    if (!compiler && record.source !== "author-reported") claimed++;
+    else if (!compiler && record.package !== pkg.name) foreign++;
+    else evidence.records.push({ ...record, file });
+  }
+  if (claimed > 0)
+    evidence.problems.push({
+      file,
+      cause: `${claimed} of its records claim Onyx verification, which only the installed compiler's evidence can carry`,
+    });
+  if (foreign > 0)
+    evidence.problems.push({
+      file,
+      cause: `${foreign} of its records are about packages other than ${pkg.name}, and a package's author reports only on that package`,
+    });
+}
+
+const STRING_FIELDS = ["package", "version", "core", "compiler", "cli", "bun", "run"] as const;
+
+function isRecord(value: unknown): value is EvidenceRecord {
+  if (!isObject(value)) return false;
+  if (!STRING_FIELDS.every((field) => typeof value[field] === "string")) return false;
+  if (value.outcome !== "passed" && value.outcome !== "failed") return false;
+  if (value.source !== "onyx-verification" && value.source !== "author-reported") return false;
+  const deps = value.dependencies;
+  return (
+    deps === undefined ||
+    (isObject(deps) && Object.values(deps).every((v) => typeof v === "string"))
+  );
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

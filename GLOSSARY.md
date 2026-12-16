@@ -682,6 +682,22 @@ _Avoid_: Core requirement, engine range
 An **Application**'s explicit acceptance of prereleases for named packages. Without it, no prerelease satisfies any range.
 _Avoid_: prerelease opt-in flag, next channel
 
+**Compatibility Evidence**:
+A machine-readable record of one run that tested an exact combination together: an **Onyx Package** version, the **Core**, compiler and CLI versions, the Bun version and the versions of the Onyx Packages it declares, with the outcome and the source of the result.
+_Avoid_: test matrix entry, compatibility claim
+
+**Onyx Verification**:
+**Compatibility Evidence** that Onyx's own release testing produced. Only the installed compiler carries it.
+_Avoid_: official result, certified
+
+**Author-reported Result**:
+**Compatibility Evidence** that a package's own author produced, about that package alone. It is never presented as **Onyx Verification**.
+_Avoid_: community result, third-party verification
+
+**Compatibility Verdict**:
+What `onyx check` concludes about one relationship of an **Onyx Package**, with **Core** or with an Onyx Package it declares: tested, untested (with the gap in the evidence disclosed) or conflict. Only a conflict fails.
+_Avoid_: compatibility status, support level
+
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 

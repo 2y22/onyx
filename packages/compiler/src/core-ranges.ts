@@ -71,8 +71,7 @@ export const coreRangesCheck: Check = {
     const conflicting = new Set<Declared>();
     for (const [i, first] of declared.entries()) {
       for (const second of declared.slice(i + 1)) {
-        const includePrerelease = consentsTo(tree, CORE);
-        if (semver.intersects(first.range, second.range, { includePrerelease })) continue;
+        if (coreRangesOverlap(tree, first.range, second.range)) continue;
         conflicting.add(first).add(second);
         diagnostics.push(conflict(first, second, tree));
       }
@@ -144,6 +143,11 @@ function invalidConsent(projectDir: string, tree: InstalledTree): Diagnostic {
     cause: `The Application's package.json sets "onyx.prereleases" to ${JSON.stringify(value)}. Prerelease Consent names each package whose prereleases the Application accepts, so no other value is read as consent.`,
     fix: 'Write it as a list, such as "prereleases": ["@onyx/core"], or remove it to accept only stable releases.',
   };
+}
+
+/** Whether one Core could satisfy both bounded Core ranges, under the Application's Prerelease Consent. */
+export function coreRangesOverlap(tree: InstalledTree, a: string, b: string): boolean {
+  return semver.intersects(a, b, { includePrerelease: consentsTo(tree, CORE) });
 }
 
 /** A range is bounded when it is valid semver and every alternative has an upper bound. */

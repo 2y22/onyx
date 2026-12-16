@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Diagnostic, DiagnosticReport } from "../packages/core/src/index.ts";
 import { type ApplicationSpec, repoPackage, writeApplication } from "./fixture-application.ts";
-import { addPackages, contradiction } from "./fixture-tree.ts";
+import { addPackages, contradiction, onyxPackage } from "./fixture-tree.ts";
 import { makeTempDir, removeDir, writeJson } from "./fixture-workspace.ts";
 
 const repoVersion: string = (await Bun.file(join(repoPackage("core"), "package.json")).json())
@@ -95,7 +95,87 @@ describe("onyx check", () => {
       command: "check",
       ok: true,
       diagnostics: [],
+      compatibility: { bun: Bun.version, relationships: [] },
     });
+  });
+
+  test("lists every relationship's verdict, its source or its gap, in human and JSON output", () => {
+    writeApplication(app, linkedApplication());
+    const range = `>=${repoVersion} <99.0.0`;
+    addPackages(
+      app,
+      { "@acme/persistence": "1.0.0", "@acme/jobs": "1.0.0" },
+      {
+        "node_modules/@acme/persistence": onyxPackage("@acme/persistence", range),
+        "node_modules/@acme/jobs": onyxPackage("@acme/jobs", range),
+      },
+    );
+    writeJson(join(app, "node_modules/@acme/persistence/onyx-evidence.json"), {
+      schema: "onyx.evidence",
+      schemaVersion: 1,
+      records: [
+        {
+          package: "@acme/persistence",
+          version: "1.0.0",
+          core: repoVersion,
+          compiler: repoVersion,
+          cli: repoVersion,
+          bun: Bun.version,
+          outcome: "passed",
+          source: "author-reported",
+          run: "https://ci.example/acme/7",
+        },
+      ],
+    });
+    const gap = `no evidence records @acme/jobs 1.0.0 with Core ${repoVersion}, compiler ${repoVersion}, CLI ${repoVersion} on Bun ${Bun.version}`;
+
+    const human = onyx(["check"]);
+    expect(human).toEqual({
+      exitCode: 0,
+      stdout: [
+        `Compatibility on Bun ${Bun.version}:`,
+        `  tested    @acme/persistence 1.0.0 → @onyx/core ${repoVersion} (required ${range})`,
+        "    author-reported, not Onyx verification: https://ci.example/acme/7 in node_modules/@acme/persistence/onyx-evidence.json",
+        `  untested  @acme/jobs 1.0.0 → @onyx/core ${repoVersion} (required ${range})`,
+        `    gap: ${gap}`,
+        "onyx check: no problems found; 1 relationship tested, 1 untested.",
+        "",
+      ].join("\n"),
+      stderr: "",
+    });
+
+    const json = onyx(["check", "--json"]);
+    expect(json.exitCode).toBe(0);
+    const report = JSON.parse(json.stdout);
+    expect(report.ok).toBe(true);
+    expect(report.compatibility.relationships).toEqual([
+      {
+        package: "@acme/persistence",
+        version: "1.0.0",
+        dependency: "@onyx/core",
+        installed: repoVersion,
+        required: range,
+        path: ["fixture-application", "@acme/persistence"],
+        verdict: "tested",
+        evidence: [
+          {
+            source: "author-reported",
+            run: "https://ci.example/acme/7",
+            file: "node_modules/@acme/persistence/onyx-evidence.json",
+          },
+        ],
+      },
+      {
+        package: "@acme/jobs",
+        version: "1.0.0",
+        dependency: "@onyx/core",
+        installed: repoVersion,
+        required: range,
+        path: ["fixture-application", "@acme/jobs"],
+        verdict: "untested",
+        gap,
+      },
+    ]);
   });
 
   test("exits unsuccessfully on a range pin, naming the package, versions, manifest location and fix", () => {

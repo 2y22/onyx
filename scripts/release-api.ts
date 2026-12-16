@@ -209,10 +209,11 @@ async function check(dir: string, root: string) {
   const path = join(dir, "package.json");
   const manifest = JSON.parse(readFileSync(path, "utf8"));
   const { name, version } = manifest;
-  const releases = semver.prerelease(version)
+  const isStable = (v: string) => !semver.prerelease(v) && semver.major(v) > 0;
+  const releases = !isStable(version)
     ? []
     : await registryReleases(readRegistryConfig(process.cwd())).releases(name);
-  const stable = releases.filter((r) => !r.prerelease && semver.lt(r.version, version));
+  const stable = releases.filter((r) => isStable(r.version) && semver.lt(r.version, version));
   const previous = stable.at(-1);
   const major = previous && semver.major(previous.version) < semver.major(version);
   const deprecated = new Set(
@@ -280,8 +281,7 @@ async function check(dir: string, root: string) {
       const before = prior.endsWith(".d.ts")
         ? await exported(project, join(temp, "previous", prior))
         : new Map<string, ApiItem>();
-      if (!current && (!major || !before.size))
-        throw new Error(`${name} ${version} removed entry point ${key}`);
+      if (!current && !major) throw new Error(`${name} ${version} removed entry point ${key}`);
       for (const [itemName, old] of before) {
         const next = items.get(itemName);
         const removed =

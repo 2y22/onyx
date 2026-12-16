@@ -120,7 +120,6 @@ function readLock(root: string): any {
   return existsSync(path) ? Bun.JSONC.parse(readFileSync(path, "utf8")) : undefined;
 }
 
-/** Whether a bun.lock workspace entry records the manifest's version and internal dependency specs. */
 function lockMatches(entry: Manifest | undefined, manifest: Manifest, names: Set<string>): boolean {
   if (!entry || entry.version !== manifest.version) return false;
   const internal = (m: Manifest) =>
@@ -134,7 +133,6 @@ function lockMatches(entry: Manifest | undefined, manifest: Manifest, names: Set
 
 const ROLES: readonly Role[] = ["core", "compiler", "cli"];
 
-/** Workspace member directories, relative to `root`, matched by the root `workspaces` globs. */
 export function workspaceMembers(root: string, patterns: string[]): string[] {
   const members = new Set<string>();
   for (const pattern of patterns) {

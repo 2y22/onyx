@@ -21,7 +21,6 @@ beforeEach(() => {
 });
 afterEach(() => removeDir(app));
 
-/** The repository's three packages, linked into the fixture as its install, at their real version. */
 function linkedApplication(): ApplicationSpec {
   return {
     pins: { core: repoVersion, compiler: repoVersion, cli: repoVersion },
@@ -29,7 +28,6 @@ function linkedApplication(): ApplicationSpec {
   };
 }
 
-/** Runs `onyx <args>` with the Application as the working directory. */
 function onyx(args: string[], bin = join(app, "node_modules", "@onyx", "cli", "src", "bin.ts")) {
   const result = Bun.spawnSync([process.execPath, "--no-install", bin, ...args], {
     cwd: app,
@@ -43,7 +41,6 @@ function onyx(args: string[], bin = join(app, "node_modules", "@onyx", "cli", "s
   };
 }
 
-/** A hoisted layout in which pkg-a nests its own copy of Core next to the Application's. */
 function nestDuplicateCore(app: string): void {
   const pkgA = join(app, "node_modules", "pkg-a");
   mkdirSync(join(pkgA, "node_modules", "@onyx", "core"), { recursive: true });
@@ -233,7 +230,6 @@ describe("onyx check", () => {
 });
 
 describe("--json and human output", () => {
-  // An entry changes the spec, and may return a step that changes the written Application.
   const failing: Record<string, (spec: ApplicationSpec) => ((app: string) => void) | undefined> = {
     "a range pin": (s) => {
       s.pins.compiler = `~${repoVersion}`;
@@ -258,7 +254,6 @@ describe("--json and human output", () => {
     },
   };
 
-  /** Every fact of one JSON diagnostic, as the human output must spell it. */
   function facts(d: Diagnostic): string[] {
     return [
       `${d.severity} ${d.code} · ${d.title}`,

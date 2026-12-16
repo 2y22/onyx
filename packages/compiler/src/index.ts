@@ -1,6 +1,5 @@
 import manifest from "../package.json" with { type: "json" };
 
-/** The exact version shared by Core, the compiler and the CLI. */
 export const version: string = manifest.version;
 
 export {
@@ -43,6 +42,7 @@ export {
 } from "./installed-tree.ts";
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
 export { onyxDependenciesCheck } from "./onyx-dependencies.ts";
+export { hasPrereleaseConsent, satisfiesWithConsent } from "./onyx-packages.ts";
 export {
   PUBLIC_REGISTRY,
   type RegistryConfig,
@@ -65,7 +65,7 @@ export {
   testCoreCandidate,
   testRelease,
 } from "./release-matrix.ts";
-export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";
+export { CLI, COMPILER, CORE, TOOLCHAIN, toolchainCheck } from "./toolchain.ts";
 export { upgrade } from "./upgrade.ts";
 export { type Planner, planner } from "./upgrade-choices.ts";
 export {

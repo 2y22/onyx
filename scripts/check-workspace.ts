@@ -1,4 +1,3 @@
-// Fails when Core, the compiler and the CLI leave lockstep. Run by `bun run verify`.
 import { join } from "node:path";
 import { checkWorkspace } from "./lockstep.ts";
 

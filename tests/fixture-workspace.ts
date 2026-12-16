@@ -18,7 +18,6 @@ export interface WorkspaceSpec {
   lockstep?: Record<string, string>;
 }
 
-/** A healthy three-package workspace at `version`, as the repository itself is laid out. */
 export function lockstepSpec(version = "1.2.3"): WorkspaceSpec {
   return {
     packageManager: "bun@1.4.5",
@@ -63,7 +62,6 @@ export function writeWorkspace(dir: string, spec: WorkspaceSpec): void {
   }
 }
 
-/** Runs `bun install` so the fixture has a real `bun.lock`. Fixtures only link workspaces, so this stays offline. */
 export function installWorkspace(dir: string): void {
   const result = Bun.spawnSync([process.execPath, "install"], { cwd: dir, stderr: "pipe" });
   if (!result.success) throw new Error(`bun install failed in ${dir}: ${result.stderr}`);

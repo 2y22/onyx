@@ -1,5 +1,3 @@
-// The definition of green: `bun run verify` locally, and the only step CI runs.
-// Starts from a clean install with the frozen lockfile, then checks, lints, type-checks and tests.
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 

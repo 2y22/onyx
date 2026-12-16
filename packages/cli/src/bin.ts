@@ -21,7 +21,6 @@ Usage:
   onyx new <directory> [--release <version>] [--prerelease <package>] [--json]
   onyx --version`;
 
-/** The running CLI, so the toolchain check can tell the project's own CLI from a foreign one. */
 const runningCli = {
   version: manifest.version,
   manifestPath: join(import.meta.dir, "..", "package.json"),
@@ -38,7 +37,6 @@ async function check(options: string[]): Promise<number> {
     cli: runningCli,
     releases: registryReleases(readRegistryConfig(projectDir)),
   });
-  // The verdicts join the diagnostic report as an optional field, so its schemaVersion holds.
   const report = {
     ...diagnosticReport("check", diagnostics),
     ...(compatibility && { compatibility }),

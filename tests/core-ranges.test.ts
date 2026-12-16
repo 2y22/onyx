@@ -32,7 +32,6 @@ describe("Core ranges", () => {
           dependencies: { "@acme/sql": "1.0.0" },
         }),
         "node_modules/@acme/sql": onyxPackage("@acme/sql", "^1.2.0"),
-        // A non-Onyx package that brings in an Onyx package transitively.
         "node_modules/some-library": {
           name: "some-library",
           dependencies: { "@acme/jobs": "1.0.0" },
@@ -145,7 +144,6 @@ describe("Core ranges", () => {
 });
 
 describe("Onyx dependencies", () => {
-  /** @acme/sessions with the given dependencies on other Onyx packages, and what is installed. */
   const sessions = (extra: Partial<PackageSpec>, installed: Record<string, PackageSpec> = {}) =>
     writeOnyxApplication(app, {
       core: "1.5.0",
@@ -331,7 +329,6 @@ describe("Prerelease Consent", () => {
         cause: `The Application's package.json sets "onyx.prereleases" to ${JSON.stringify(prereleases)}. Prerelease Consent names each package whose prereleases the Application accepts, so no other value is read as consent.`,
         fix: 'Write it as a list, such as "prereleases": ["@onyx/core"], or remove it to accept only stable releases.',
       });
-      // Without valid consent, the prerelease Core is still rejected.
       expect(rest.map((d) => d.code)).toEqual(["ONYX2011"]);
     },
   );

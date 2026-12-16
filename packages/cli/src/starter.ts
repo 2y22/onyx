@@ -2,14 +2,19 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  CLI,
+  COMPILER,
+  CORE,
   DiagnosticCode,
   type EcosystemSnapshot,
   EVIDENCE_FILE,
+  hasPrereleaseConsent,
   parseEvidence,
   RegistryUnavailable,
   readRegistryConfig,
   registryReleases,
   releaseSnapshot,
+  satisfiesWithConsent,
   TOOLCHAIN,
 } from "@onyx/compiler";
 import { type Diagnostic, diagnosticReport, renderDiagnostics } from "@onyx/core";
@@ -28,10 +33,11 @@ function options(args: string[]) {
 }
 
 function allowed(snapshot: EcosystemSnapshot, consent: string[]) {
+  const consented = new Set(consent);
   const accepts = (name: string, version: string) =>
-    !version.includes("-") || consent.includes(name);
+    satisfiesWithConsent(version, "*", hasPrereleaseConsent(consented, name));
   return (
-    accepts("@onyx/core", snapshot.core) &&
+    accepts(CORE, snapshot.core) &&
     accepts("bun", snapshot.bun) &&
     Object.entries(snapshot.packages).every(
       ([name, version]) => !TOOLCHAIN.some((tool) => tool.name === name) && accepts(name, version),
@@ -59,8 +65,8 @@ function writeApplication(directory: string, snapshot: EcosystemSnapshot, consen
     private: true,
     type: "module",
     packageManager: `bun@${snapshot.bun}`,
-    dependencies: { ...snapshot.packages, "@onyx/core": snapshot.core },
-    devDependencies: { "@onyx/compiler": snapshot.compiler, "@onyx/cli": snapshot.cli },
+    dependencies: { ...snapshot.packages, [CORE]: snapshot.core },
+    devDependencies: { [COMPILER]: snapshot.compiler, [CLI]: snapshot.cli },
   };
   mkdirSync(directory);
   writeFileSync(join(directory, "package.json"), `${JSON.stringify(application, null, 2)}\n`);
@@ -93,7 +99,7 @@ export async function scaffold(args: string[]): Promise<number> {
   let snapshot: EcosystemSnapshot | undefined;
   let unavailable: string | undefined;
   try {
-    const releases = await source.releases("@onyx/compiler");
+    const releases = await source.releases(COMPILER);
     if (!releases.length) unavailable = "The registry lists no compiler releases.";
     snapshot = await releaseSnapshot(source, selected);
     if (values.release === undefined) {

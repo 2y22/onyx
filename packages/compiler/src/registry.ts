@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import semver from "semver";
+import { CORE } from "./toolchain.ts";
 
 export interface Release {
   name: string;
@@ -40,7 +41,6 @@ export interface RegistryConfig {
 }
 
 export const PUBLIC_REGISTRY = "https://registry.npmjs.org/";
-const CORE = "@onyx/core";
 
 export function readRegistryConfig(
   projectDir: string,

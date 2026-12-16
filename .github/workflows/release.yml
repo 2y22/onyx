@@ -82,6 +82,8 @@ jobs:
           TRIGGER: ${{ inputs.trigger }}
           TARGET: ${{ inputs.target }}
         run: bun run release:api "$TRIGGER" "$TARGET"
+      - name: Check breaking changes and migration guidance
+        run: bun scripts/release-notes.ts onyx-api
       - name: Publish the release manifests with their API surfaces
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

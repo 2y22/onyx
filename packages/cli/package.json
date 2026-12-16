@@ -4,6 +4,7 @@
   "description": "The local Onyx CLI. A development dependency; production launch does not need it.",
   "type": "module",
   "onyx": {
+    "breakingChanges": [],
     "role": "tooling"
   },
   "bin": {

@@ -90,3 +90,13 @@ test("the coordinated release passes the tested compiler evidence and metadata t
   expect(download).toBeGreaterThanOrEqual(0);
   expect(download).toBeLessThan(steps.findIndex((step) => step.run?.includes("bun pm pack")));
 });
+
+test("the release workflow checks migration guidance before uploading the staged manifests", async () => {
+  const workflow = Bun.YAML.parse(
+    await Bun.file(join(repoRoot, ".github/workflows/release.yml")).text(),
+  ) as { jobs: Record<string, { steps: { run?: string; with?: { name: string } }[] }> };
+  const steps = workflow.jobs["public-api"]?.steps ?? [];
+  const check = steps.findIndex((s) => s.run?.includes("bun scripts/release-notes.ts onyx-api"));
+  expect(check).toBeGreaterThan(steps.findIndex((s) => s.run?.includes("release:api")));
+  expect(check).toBeLessThan(steps.findIndex((s) => s.with?.name === "onyx-api"));
+});

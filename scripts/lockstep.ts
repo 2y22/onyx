@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import semver from "semver";
+import { checkNotes } from "./release-notes.ts";
 
 export interface Diagnostic {
   code: string;
@@ -167,7 +168,11 @@ function readJson(path: string): any {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-export function bumpLockstep(root: string, bump: string): string {
+export function bumpLockstep(
+  root: string,
+  bump: string,
+  notes: Record<string, unknown> = {},
+): string {
   const lockstep: Record<Role, string> = readJson(join(root, "package.json")).onyx.lockstep;
   const files = Object.values(lockstep).map((path) => join(root, path, "package.json"));
   const manifests: Manifest[] = files.map(readJson);
@@ -183,12 +188,20 @@ export function bumpLockstep(root: string, bump: string): string {
   }
 
   const names = manifests.map((m) => m.name);
+  if (!notes || typeof notes !== "object" || Array.isArray(notes))
+    throw new Error("Expected release notes by package name.");
+  for (const [name, changes] of Object.entries(notes)) {
+    if (!names.includes(name)) throw new Error(`Unknown package ${name}`);
+    checkNotes(name, changes);
+  }
   for (const file of files) {
     let text = readFileSync(file, "utf8");
     for (const key of ["version", ...names]) {
       text = text.replaceAll(`"${key}": "${current}"`, `"${key}": "${next}"`);
     }
-    writeFileSync(file, text);
+    const manifest = JSON.parse(text);
+    manifest.onyx = { ...manifest.onyx, breakingChanges: notes[manifest.name] ?? [] };
+    writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
   }
   const install = Bun.spawnSync([process.execPath, "install", "--lockfile-only"], {
     cwd: root,

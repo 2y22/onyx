@@ -6,6 +6,8 @@ export const version: string = manifest.version;
 export {
   type Check,
   type CheckContext,
+  type CheckResult,
+  checkApplication,
   defaultChecks,
   type RunChecksOptions,
   type RunningCli,
@@ -14,6 +16,14 @@ export {
 export { DiagnosticCode } from "./codes.ts";
 export { coreRangesCheck, isBounded } from "./core-ranges.ts";
 export { duplicateCoreCheck } from "./duplicate-core.ts";
+export {
+  EVIDENCE_FILE,
+  EVIDENCE_SCHEMA_VERSION,
+  type EvidenceFile,
+  type EvidenceRecord,
+  type EvidenceSource,
+  parseEvidence,
+} from "./evidence.ts";
 export {
   type DependencyEdge,
   type DependencyKind,
@@ -26,3 +36,11 @@ export {
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
 export { onyxDependenciesCheck } from "./onyx-dependencies.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";
+export {
+  type Compatibility,
+  type EvidenceCitation,
+  type Relationship,
+  renderCompatibility,
+  summarizeCompatibility,
+  type Verdict,
+} from "./verdicts.ts";

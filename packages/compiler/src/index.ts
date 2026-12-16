@@ -26,6 +26,7 @@ export {
   type EvidenceRecord,
   type EvidenceSource,
   parseEvidence,
+  recordEvidence,
 } from "./evidence.ts";
 export {
   type DependencyEdge,
@@ -49,6 +50,16 @@ export {
   readRegistryConfig,
   registryReleases,
 } from "./registry.ts";
+export {
+  type CandidateResult,
+  type Combination,
+  type CombinationResult,
+  type MatrixOptions,
+  type MatrixResult,
+  selectCombinations,
+  testCoreCandidate,
+  testRelease,
+} from "./release-matrix.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";
 export { type Planner, planner } from "./upgrade-choices.ts";
 export {

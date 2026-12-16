@@ -1,6 +1,6 @@
 // Compatibility evidence: which exact versions were tested together, with what outcome and from
 // which source. The format is docs/evidence.md; where `onyx check` reads it is ADR-0010.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { InstalledPackage, InstalledTree } from "./installed-tree.ts";
 
@@ -142,4 +142,27 @@ function isRecord(value: unknown): value is EvidenceRecord {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function recordEvidence(path: string, records: readonly EvidenceRecord[]): void {
+  const parsed = parseEvidence(JSON.parse(readFileSync(path, "utf8")));
+  if ("error" in parsed) throw new Error(`${path} can't be recorded into: ${parsed.error}`);
+  if (parsed.invalid > 0)
+    throw new Error(`${path} can't be recorded into: ${parsed.invalid} of its records are invalid`);
+  const known = new Set(parsed.records.map(recordKey));
+  const added = records.filter((record) => !known.has(recordKey(record)));
+  const file: EvidenceFile = {
+    schema: "onyx.evidence",
+    schemaVersion: EVIDENCE_SCHEMA_VERSION,
+    records: [...parsed.records, ...added],
+  };
+  writeFileSync(path, `${JSON.stringify(file, null, 2)}\n`);
+}
+
+function recordKey(record: EvidenceRecord): string {
+  const { dependencies = {}, ...rest } = record;
+  return JSON.stringify([
+    ...Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)),
+    Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b)),
+  ]);
 }

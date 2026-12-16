@@ -21,7 +21,8 @@
     "typecheck": "tsc --noEmit -p .",
     "check:workspace": "bun scripts/check-workspace.ts",
     "check:boundaries": "bun scripts/check-boundaries.ts",
-    "release:bump": "bun scripts/release-bump.ts"
+    "release:bump": "bun scripts/release-bump.ts",
+    "release:matrix": "bun scripts/release-matrix.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

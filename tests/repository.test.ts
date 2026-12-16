@@ -16,3 +16,14 @@ test("every workspace package declares a role and stays within the package bound
 test("every production workspace package installs and loads with only its declared dependencies", () => {
   expect(checkStandalone(repoRoot)).toEqual([]);
 }, 60_000);
+
+test("the release workflow reaches its dry-run release only after the release matrix passes, and never publishes", async () => {
+  const workflow = Bun.YAML.parse(
+    await Bun.file(join(repoRoot, ".github/workflows/release.yml")).text(),
+  ) as { jobs: Record<string, { needs?: string[]; steps: { run?: string }[] }> };
+  const runs = (job: string) => (workflow.jobs[job]?.steps ?? []).flatMap((s) => s.run ?? []);
+  expect(runs("release-matrix").some((run) => run.includes("bun run release:matrix"))).toBe(true);
+  expect(workflow.jobs.release?.needs).toContain("release-matrix");
+  const everyRun = Object.keys(workflow.jobs).flatMap(runs).join("\n");
+  expect(everyRun).not.toMatch(/\bpublish\b/);
+});

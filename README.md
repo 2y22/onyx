@@ -54,7 +54,18 @@ To release a new version, bump all three together:
 bun run release:bump <major|minor|patch|x.y.z>
 ```
 
-The script rewrites the three versions and their internal dependencies, then refreshes `bun.lock`. Publishing to a registry is not set up yet.
+The script rewrites the three versions and their internal dependencies, then refreshes `bun.lock`.
+
+## Release matrix
+
+A release first passes the release matrix, run by the Release workflow (`.github/workflows/release.yml`, started by hand) or locally:
+
+```sh
+bun run release:matrix package <dir>                   # release the Onyx Package whose source is at <dir>
+bun run release:matrix core-candidate <version> [dir…]  # prepare a Core release candidate
+```
+
+It tests the package against its minimum Core, the latest stable Core of each supported major and the current Core candidates, each with the matching compiler and CLI, records every combination that ran in `packages/compiler/onyx-evidence.json`, and exits unsuccessfully when the release is blocked. The workflow ends in a dry run; publishing to a registry stays a human step. The rules are [ADR-0012](docs/adr/0012-release-matrix-tests-a-package-source-against-core-combinations.md).
 
 ## `onyx check`
 

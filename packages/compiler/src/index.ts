@@ -66,6 +66,7 @@ export {
   testRelease,
 } from "./release-matrix.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";
+export { upgrade } from "./upgrade.ts";
 export { type Planner, planner } from "./upgrade-choices.ts";
 export {
   type Compatibility,

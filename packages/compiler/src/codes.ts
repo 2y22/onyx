@@ -38,6 +38,7 @@ export const DiagnosticCode = {
   UnreadableEvidence: "ONYX2016",
   NarrowedCoreRange: "ONYX2017",
   ConformanceFailed: "ONYX2018",
+  UpgradeFailed: "ONYX2019",
   StaleStarter: "ONYX2030",
   StarterOffline: "ONYX2031",
   StarterSnapshotUnavailable: "ONYX2032",

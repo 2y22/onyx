@@ -1,16 +1,15 @@
-// Usage: bun run release:bump <major|minor|patch|x.y.z>
+// Usage: bun run release:bump <major|minor|patch|x.y.z> [notes.json]
 // Moves Core, the compiler and the CLI to one new exact version together, and refreshes bun.lock.
-import { join } from "node:path";
 import { bumpLockstep } from "./lockstep.ts";
 
-const [bump] = process.argv.slice(2);
+const [bump, file] = process.argv.slice(2);
 if (!bump) {
-  console.error("Usage: bun run release:bump <major|minor|patch|x.y.z>");
+  console.error("Usage: bun run release:bump <major|minor|patch|x.y.z> [notes.json]");
   process.exit(1);
 }
 try {
   console.log(
-    `Core, compiler and CLI are now at ${bumpLockstep(join(import.meta.dir, ".."), bump)}.`,
+    `Core, compiler and CLI are now at ${bumpLockstep(process.cwd(), bump, file ? await Bun.file(file).json() : {})}.`,
   );
 } catch (error) {
   console.error((error as Error).message);

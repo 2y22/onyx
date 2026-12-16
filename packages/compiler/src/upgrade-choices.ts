@@ -36,14 +36,17 @@ export interface Planner {
   ownerOf(pkg: InstalledPackage): DependencyEdge | undefined;
 }
 
+export async function allowedReleases(tree: InstalledTree, source: ReleaseSource, name: string) {
+  return (await source.releases(name)).filter((r) => !r.prerelease || consentsTo(tree, name));
+}
+
 export function planner(tree: InstalledTree, source: ReleaseSource): Planner {
   const rootCore = tree.root.dependencies.find((e) => e.name === CORE)?.target;
   const installedCore = (rootCore ?? tree.named(CORE)[0])?.version;
   const installed = installedRequirements(tree);
   let versions: Promise<string[]> | undefined;
 
-  const allowed = async (name: string) =>
-    (await source.releases(name)).filter((r) => !r.prerelease || consentsTo(tree, name));
+  const allowed = (name: string) => allowedReleases(tree, source, name);
 
   const requirementsOf = async (release: Release): Promise<Requirements | undefined> => {
     const found: Requirements = { ranges: [], coreDependencies: [] };

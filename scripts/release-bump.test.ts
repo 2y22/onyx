@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   installWorkspace,
@@ -62,4 +62,32 @@ describe("bumpLockstep", () => {
       expect(manifest(dir, "packages/cli").version).toBe("1.2.3");
     },
   );
+});
+test("release:bump records migration guidance by package and clears it at the next bump", () => {
+  const dir = installedFixture("1.2.3");
+  const note = { change: "Removed old hook", migration: "Use register instead" };
+  writeFileSync(join(dir, "notes.json"), JSON.stringify({ "@onyx/core": [note] }));
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      "--no-install",
+      join(import.meta.dir, "release-bump.ts"),
+      "major",
+      "notes.json",
+    ],
+    { cwd: dir, env: process.env, stdout: "pipe", stderr: "pipe" },
+  );
+  expect(result.success, result.stderr.toString()).toBe(true);
+  expect(manifest(dir, "packages/core").onyx.breakingChanges).toEqual([note]);
+  expect(manifest(dir, "packages/compiler").onyx.breakingChanges).toEqual([]);
+  bumpLockstep(dir, "patch");
+  expect(manifest(dir, "packages/core").onyx.breakingChanges).toEqual([]);
+});
+test("a missing migration or a misspelled package blocks the bump before any edits", () => {
+  const dir = installedFixture("1.2.3");
+  expect(() =>
+    bumpLockstep(dir, "major", { "@onyx/cli": [{ change: "Removed command" }] }),
+  ).toThrow("migration");
+  expect(() => bumpLockstep(dir, "major", { "@onyx/cl": [] })).toThrow("@onyx/cl");
+  expect(manifest(dir, "packages/core").version).toBe("1.2.3");
 });

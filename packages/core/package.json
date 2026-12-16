@@ -4,6 +4,7 @@
   "description": "Onyx Core: the runtime part of Onyx that every Application depends on.",
   "type": "module",
   "onyx": {
+    "breakingChanges": [],
     "role": "core"
   },
   "exports": {

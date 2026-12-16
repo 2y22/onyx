@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { runChecks } from "../packages/compiler/src/index.ts";
+import type { Diagnostic } from "../packages/core/src/index.ts";
 import { contradiction, onyxPackage, writeOnyxApplication } from "./fixture-tree.ts";
 import { makeTempDir, removeDir } from "./fixture-workspace.ts";
 
@@ -123,7 +124,7 @@ describe("Core ranges", () => {
   });
 });
 
-const CONTRADICTION = {
+const CONTRADICTION: Diagnostic = {
   code: "ONYX2011",
   severity: "error",
   title: "@acme/x and @acme/y require Core ranges that no one Core satisfies",

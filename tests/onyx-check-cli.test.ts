@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Diagnostic, DiagnosticReport } from "../packages/core/src/index.ts";
 import { type ApplicationSpec, repoPackage, writeApplication } from "./fixture-application.ts";
+import { addPackages, contradiction } from "./fixture-tree.ts";
 import { makeTempDir, removeDir, writeJson } from "./fixture-workspace.ts";
 
 const repoVersion: string = (await Bun.file(join(repoPackage("core"), "package.json")).json())
@@ -164,6 +165,10 @@ describe("--json and human output", () => {
       s.installed.core = null;
     },
     "a duplicate Core": () => nestDuplicateCore,
+    "contradictory transitive Core ranges": () => (dir) => {
+      const { dependencies, installed } = contradiction();
+      addPackages(dir, dependencies ?? {}, installed ?? {});
+    },
   };
 
   /** Every fact of one JSON diagnostic, as the human output must spell it. */

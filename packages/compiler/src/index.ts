@@ -12,6 +12,7 @@ export {
   runChecks,
 } from "./check.ts";
 export { DiagnosticCode } from "./codes.ts";
+export { coreRangesCheck, isBounded } from "./core-ranges.ts";
 export { duplicateCoreCheck } from "./duplicate-core.ts";
 export {
   type DependencyEdge,
@@ -23,4 +24,5 @@ export {
   readInstalledTree,
 } from "./installed-tree.ts";
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
+export { onyxDependenciesCheck } from "./onyx-dependencies.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";

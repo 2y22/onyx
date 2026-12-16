@@ -67,6 +67,8 @@ bunx onyx check --json   # a versioned machine-readable report on stdout
 
 The first check validates the toolchain. It rejects a range or other inexact pin, pins that disagree, installed versions that differ from each other or from the pins, and a CLI from outside the project (such as a global install) at a version other than the pin. When it fails, no later check runs. `onyx check` reports and never re-pins, installs or substitutes a version. The diagnostic format, its codes and how to add a check are in [docs/diagnostics.md](docs/diagnostics.md).
 
+Later checks walk the installed dependency tree. Every **Onyx Package** in it must declare a bounded **Core Range** that the one installed Core satisfies, and its required Onyx dependencies must be installed within their ranges. Contradictory transitive ranges are reported once as a conflict, with both dependency paths. No prerelease satisfies a range without the Application's **Prerelease Consent** (`"onyx": { "prereleases": ["@onyx/core"] }`). How to declare all of these is in [docs/compatibility.md](docs/compatibility.md).
+
 ## Package boundaries
 
 `bun run check:boundaries` (`scripts/boundaries.ts`) fails when a workspace package declares no **Package Role** or crosses a boundary: Core depending on another Onyx package, an import of another package's internals, tooling on a production path, a capability depending on a transport, or a production package that doesn't install and load with only its declared dependencies. The rules for package authors, including what to do when a package needs something only internals offer, are in [docs/package-boundaries.md](docs/package-boundaries.md).

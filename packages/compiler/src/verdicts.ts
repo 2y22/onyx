@@ -43,7 +43,15 @@ export interface Relationship {
   codes?: string[];
 }
 
+export interface SnapshotComparison {
+  release: string;
+  run: string;
+  testedTogether: boolean;
+  outside: { package: string; installed?: string; expected?: string }[];
+}
+
 export interface Compatibility {
+  snapshot?: SnapshotComparison;
   /** The running Bun, which is part of every combination. */
   bun: string;
   relationships: Relationship[];
@@ -61,12 +69,35 @@ export function compatibilityVerdicts(
   const [cli] = tree.named("@onyx/cli");
   const toolchain = { core: core?.version, compiler: compiler?.version, cli: cli?.version };
   const packages = onyxPackages(tree);
+  const snapshot = evidence.snapshot;
+  const outside: SnapshotComparison["outside"] = [];
+  if (snapshot) {
+    if (snapshot.bun !== bun)
+      outside.push({ package: "Bun", installed: bun, expected: snapshot.bun });
+    for (const pkg of packages) {
+      const expected = Object.hasOwn(snapshot.packages, pkg.name)
+        ? snapshot.packages[pkg.name]
+        : undefined;
+      if (expected !== pkg.version)
+        outside.push({ package: pkg.name, installed: pkg.version, expected });
+    }
+    for (const [name, expected] of Object.entries(snapshot.packages)) {
+      if (!packages.some((pkg) => pkg.name === name)) outside.push({ package: name, expected });
+    }
+  }
   const conflicting = conflictingCoreRanges(tree, packages);
   const relationships: Relationship[] = [];
   for (const pkg of packages) {
     const path = pathTo(tree, pkg);
     const deps = onyxDependencies(pkg);
-    const combination = judge(pkg, deps, toolchain, bun, evidence.records);
+    const combination = judge(
+      pkg,
+      deps,
+      toolchain,
+      bun,
+      evidence.records,
+      outside.length === 0 ? snapshot : undefined,
+    );
     const edge = coreEdge(pkg) as NonNullable<ReturnType<typeof coreEdge>>;
     const pkgCore = edge.target ?? core;
     const range = coreRange(pkg);
@@ -101,7 +132,17 @@ export function compatibilityVerdicts(
       );
     }
   }
-  return { bun, relationships };
+  if (!snapshot) return { bun, relationships };
+  return {
+    bun,
+    relationships,
+    snapshot: {
+      release: snapshot.core,
+      run: snapshot.run,
+      testedTogether: outside.length === 0 && relationships.every((r) => r.verdict === "tested"),
+      outside,
+    },
+  };
 }
 
 type Judgement = Pick<Relationship, "verdict" | "evidence" | "gap" | "recordedFailures">;
@@ -146,6 +187,7 @@ function judge(
   toolchain: { core?: string; compiler?: string; cli?: string },
   bun: string,
   records: LocatedRecord[],
+  snapshot: Evidence["snapshot"],
 ): Judgement {
   const sameExceptBun = records.filter(
     (r) =>
@@ -158,6 +200,8 @@ function judge(
   );
   const exact = sameExceptBun.filter((r) => r.bun === bun);
   const passed = exact.filter((r) => r.outcome === "passed").map(cite);
+  if (snapshot)
+    passed.push({ source: "onyx-verification", run: snapshot.run, file: snapshot.file });
   const failed = exact.filter((r) => r.outcome === "failed").map(cite);
   if (failed.length > 0)
     return {
@@ -222,6 +266,17 @@ const SOURCE_LABEL: Record<EvidenceSource, string> = {
 /** The human-readable form of the verdicts. It carries every fact the JSON carries. */
 export function renderCompatibility(compatibility: Compatibility): string {
   const lines = [`Compatibility on Bun ${compatibility.bun}:`];
+  const snapshot = compatibility.snapshot;
+  if (snapshot) {
+    const label = `Ecosystem Snapshot ${snapshot.release} (${snapshot.run})`;
+    if (snapshot.testedTogether) lines.push(`  tested together in ${label}`);
+    else if (!snapshot.outside.length)
+      lines.push(`  ${label} matches versions but has conflicting evidence or declarations`);
+    for (const diff of snapshot.outside)
+      lines.push(
+        `  ${diff.package} ${diff.installed ?? "(not installed)"} outside ${label}, expected ${diff.expected ?? "(not included)"}`,
+      );
+  }
   for (const r of compatibility.relationships) {
     const installed = r.installed === undefined ? "(not installed)" : r.installed;
     const required = r.required === undefined ? "" : ` (required ${r.required})`;

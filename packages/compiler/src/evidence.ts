@@ -2,7 +2,9 @@
 // which source. The format is docs/evidence.md; where `onyx check` reads it is ADR-0010.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import semver from "semver";
 import type { InstalledPackage, InstalledTree } from "./installed-tree.ts";
+import type { ReleaseSource } from "./registry.ts";
 
 /** The file an evidence source ships at its package root. */
 export const EVIDENCE_FILE = "onyx-evidence.json";
@@ -32,7 +34,34 @@ export interface EvidenceRecord {
   run: string;
 }
 
+export interface EcosystemSnapshot {
+  core: string;
+  compiler: string;
+  cli: string;
+  bun: string;
+  run: string;
+  packages: Record<string, string>;
+}
+
+function exact(version: unknown): version is string {
+  return typeof version === "string" && semver.valid(version) === version;
+}
+export function isSnapshot(value: unknown): value is EcosystemSnapshot {
+  return (
+    isObject(value) &&
+    exact(value.core) &&
+    value.core === value.compiler &&
+    value.core === value.cli &&
+    exact(value.bun) &&
+    typeof value.run === "string" &&
+    value.run.trim().length > 0 &&
+    isObject(value.packages) &&
+    Object.entries(value.packages).every(([name, v]) => name.length > 0 && exact(v))
+  );
+}
+
 export interface EvidenceFile {
+  snapshot?: EcosystemSnapshot;
   schema: "onyx.evidence";
   schemaVersion: typeof EVIDENCE_SCHEMA_VERSION;
   records: EvidenceRecord[];
@@ -50,17 +79,19 @@ export interface EvidenceProblem {
 }
 
 export interface Evidence {
+  snapshot?: EcosystemSnapshot & { file: string };
   records: LocatedRecord[];
   problems: EvidenceProblem[];
 }
 
-/**
- * Validates a parsed evidence file. Unknown fields are ignored, so later format additions such as
- * Ecosystem Snapshots don't break this reader; a record missing a field is not evidence.
- */
-export function parseEvidence(
-  value: unknown,
-): { records: EvidenceRecord[]; invalid: number } | { error: string } {
+export function parseEvidence(value: unknown):
+  | {
+      records: EvidenceRecord[];
+      invalid: number;
+      snapshot?: EcosystemSnapshot;
+      invalidSnapshot?: true;
+    }
+  | { error: string } {
   if (!isObject(value) || value.schema !== "onyx.evidence")
     return { error: 'it is not an evidence file: "schema" must be "onyx.evidence"' };
   if (value.schemaVersion !== EVIDENCE_SCHEMA_VERSION)
@@ -69,7 +100,10 @@ export function parseEvidence(
     };
   if (!Array.isArray(value.records)) return { error: '"records" must be a list' };
   const records = value.records.filter(isRecord);
-  return { records, invalid: value.records.length - records.length };
+  const snapshot = value.snapshot;
+  if (snapshot !== undefined && !isSnapshot(snapshot))
+    return { records, invalid: value.records.length - records.length, invalidSnapshot: true };
+  return { records, invalid: value.records.length - records.length, ...(snapshot && { snapshot }) };
 }
 
 /**
@@ -79,7 +113,8 @@ export function parseEvidence(
  */
 export function readEvidence(tree: InstalledTree, onyxPackages: InstalledPackage[]): Evidence {
   const evidence: Evidence = { records: [], problems: [] };
-  for (const compiler of tree.named("@onyx/compiler")) read(compiler, true, evidence);
+  const compiler = tree.root.dependencies.find((edge) => edge.name === "@onyx/compiler")?.target;
+  if (compiler?.name === "@onyx/compiler") read(compiler, true, evidence);
   for (const pkg of onyxPackages) read(pkg, false, evidence);
   return evidence;
 }
@@ -107,6 +142,21 @@ function read(pkg: InstalledPackage, compiler: boolean, evidence: Evidence): voi
       file,
       cause: `${parsed.invalid} of its records lack a required field or have one of the wrong type`,
     });
+  if (parsed.invalidSnapshot)
+    evidence.problems.push({
+      file,
+      cause:
+        "its Ecosystem Snapshot lacks exact lockstep versions, exact package versions or a run",
+    });
+  if (parsed.snapshot) {
+    if (compiler && pkg.version === parsed.snapshot.compiler)
+      evidence.snapshot = { ...parsed.snapshot, file };
+    else
+      evidence.problems.push({
+        file,
+        cause: "only the Application's compiler can carry its own Ecosystem Snapshot",
+      });
+  }
   let claimed = 0;
   let foreign = 0;
   for (const record of parsed.records) {
@@ -144,14 +194,24 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function recordEvidence(path: string, records: readonly EvidenceRecord[]): void {
-  const parsed = parseEvidence(JSON.parse(readFileSync(path, "utf8")));
+export function recordEvidence(
+  path: string,
+  records: readonly EvidenceRecord[],
+  snapshot?: EcosystemSnapshot,
+): void {
+  if (snapshot && !isSnapshot(snapshot))
+    throw new Error("An Ecosystem Snapshot requires exact versions and a run");
+  const original = JSON.parse(readFileSync(path, "utf8"));
+  const parsed = parseEvidence(original);
   if ("error" in parsed) throw new Error(`${path} can't be recorded into: ${parsed.error}`);
+  if (parsed.invalidSnapshot) throw new Error(`${path} has an invalid Ecosystem Snapshot`);
   if (parsed.invalid > 0)
     throw new Error(`${path} can't be recorded into: ${parsed.invalid} of its records are invalid`);
   const known = new Set(parsed.records.map(recordKey));
   const added = records.filter((record) => !known.has(recordKey(record)));
   const file: EvidenceFile = {
+    ...original,
+    ...(snapshot && { snapshot }),
     schema: "onyx.evidence",
     schemaVersion: EVIDENCE_SCHEMA_VERSION,
     records: [...parsed.records, ...added],
@@ -165,4 +225,15 @@ function recordKey(record: EvidenceRecord): string {
     ...Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)),
     Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b)),
   ]);
+}
+
+export async function releaseSnapshot(
+  source: ReleaseSource,
+  version: string,
+): Promise<EcosystemSnapshot | undefined> {
+  const releases = await source.releases("@onyx/compiler");
+  const onyx = releases.find((r) => r.version === version)?.manifest.onyx;
+  if (!isObject(onyx)) return;
+  const snapshot = onyx.snapshot;
+  return isSnapshot(snapshot) && snapshot.compiler === version ? snapshot : undefined;
 }

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   type MatrixOptions,
@@ -6,12 +6,13 @@ import {
   readRegistryConfig,
   recordEvidence,
   registryReleases,
+  testCoordinatedRelease,
   testCoreCandidate,
   testRelease,
 } from "../packages/compiler/src/index.ts";
 
-const root = join(import.meta.dir, "..");
 const USAGE = `Usage:
+  bun run release:matrix coordinated <version> [--run <id>]
   bun run release:matrix package <dir> [--evidence <file>] [--run <id>]
   bun run release:matrix core-candidate <version> [<dir>...] [--evidence <file>] [--run <id>]`;
 
@@ -22,6 +23,7 @@ function fail(message: string): never {
 
 const { flags, positional } = parseArgs(process.argv.slice(2));
 const [trigger, ...subjects] = positional;
+const root = trigger === "coordinated" ? process.cwd() : join(import.meta.dir, "..");
 const evidence = resolve(flags.evidence ?? join(root, "packages/compiler/onyx-evidence.json"));
 const run = flags.run ?? githubRun() ?? fail(`Name the run with --run <id>.\n${USAGE}`);
 const options: MatrixOptions = {
@@ -30,6 +32,22 @@ const options: MatrixOptions = {
   run,
   source: "onyx-verification",
 };
+
+if (trigger === "coordinated" && subjects.length === 1 && !flags.evidence) {
+  const snapshot = await testCoordinatedRelease(
+    root,
+    subjects[0] as string,
+    workspaceOnyxPackages(),
+    options,
+  );
+  recordEvidence(evidence, [], snapshot);
+  const path = join(root, "packages/compiler/package.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8"));
+  manifest.onyx = { ...manifest.onyx, snapshot };
+  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+  console.log(`Recorded Ecosystem Snapshot ${snapshot.core} in ${evidence}`);
+  process.exit(0);
+}
 
 let results: MatrixResult[];
 let blocked: string[];

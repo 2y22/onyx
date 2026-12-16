@@ -445,3 +445,123 @@ describe("onyx check upgrade choices", () => {
     expect(human.stderr).toContain("  choices unavailable: Upgrade choices couldn't be computed.");
   });
 });
+
+function snapshotApplication(
+  installed: string | undefined,
+  packages: Record<string, string>,
+  bun = Bun.version,
+) {
+  const spec = linkedApplication();
+  spec.installed.compiler = repoVersion;
+  writeApplication(app, spec);
+  if (installed)
+    addPackages(
+      app,
+      { "@onyx/jobs": installed },
+      {
+        "node_modules/@onyx/jobs": onyxPackage("@onyx/jobs", ">=0.0.0 <10.0.0", {
+          version: installed,
+        }),
+      },
+    );
+  writeJson(join(app, "node_modules/@onyx/compiler/onyx-evidence.json"), {
+    schema: "onyx.evidence",
+    schemaVersion: 1,
+    records: [],
+    snapshot: {
+      core: repoVersion,
+      compiler: repoVersion,
+      cli: repoVersion,
+      bun,
+      run: "ci/261",
+      packages,
+    },
+  });
+}
+
+test("onyx check names the Ecosystem Snapshot tested together, even for Core alone", () => {
+  snapshotApplication(undefined, {});
+  expect(JSON.parse(onyx(["check", "--json"]).stdout).compatibility.snapshot).toMatchObject({
+    release: repoVersion,
+    run: "ci/261",
+    testedTogether: true,
+    outside: [],
+  });
+  expect(onyx(["check"]).stdout).toContain(`tested together in Ecosystem Snapshot ${repoVersion}`);
+});
+
+test("the exact Ecosystem Snapshot supplies Onyx verification for its relationships", () => {
+  snapshotApplication("2.0.0", { "@onyx/jobs": "2.0.0" });
+  expect(JSON.parse(onyx(["check", "--json"]).stdout)).toMatchObject({
+    ok: true,
+    compatibility: {
+      snapshot: { testedTogether: true },
+      relationships: [
+        {
+          package: "@onyx/jobs",
+          verdict: "tested",
+          evidence: [{ source: "onyx-verification", run: "ci/261" }],
+        },
+      ],
+    },
+  });
+});
+
+async function addJobsMatrixRecord(version: string) {
+  const path = join(app, "node_modules/@onyx/compiler/onyx-evidence.json");
+  const evidence = await Bun.file(path).json();
+  evidence.records.push({
+    package: "@onyx/jobs",
+    version,
+    core: repoVersion,
+    compiler: repoVersion,
+    cli: repoVersion,
+    bun: Bun.version,
+    run: "matrix/260",
+    source: "onyx-verification",
+    outcome: "passed",
+  });
+  writeJson(path, evidence);
+}
+
+test("a package outside the Ecosystem Snapshot falls back to untested or the matrix", async () => {
+  snapshotApplication("2.1.0", { "@onyx/jobs": "2.0.0" });
+  const check = () => JSON.parse(onyx(["check", "--json"]).stdout).compatibility;
+  expect(check()).toMatchObject({
+    snapshot: {
+      testedTogether: false,
+      outside: [{ package: "@onyx/jobs", expected: "2.0.0", installed: "2.1.0" }],
+    },
+    relationships: [{ verdict: "untested" }],
+  });
+  expect(onyx(["check"]).stdout).toContain(
+    `@onyx/jobs 2.1.0 outside Ecosystem Snapshot ${repoVersion}`,
+  );
+  await addJobsMatrixRecord("2.1.0");
+  expect(check().relationships).toMatchObject([
+    { verdict: "tested", evidence: [{ run: "matrix/260" }] },
+  ]);
+});
+
+test("Bun, missing packages and extra packages all count against an exact match", () => {
+  snapshotApplication("2.0.0", { "@onyx/other": "1.0.0" }, "1.0.0");
+  expect(JSON.parse(onyx(["check", "--json"]).stdout).compatibility.snapshot).toMatchObject({
+    testedTogether: false,
+    outside: [
+      { package: "Bun", installed: Bun.version, expected: "1.0.0" },
+      { package: "@onyx/jobs", installed: "2.0.0" },
+      { package: "@onyx/other", expected: "1.0.0" },
+    ],
+  });
+});
+
+test("a malformed Ecosystem Snapshot warns without suppressing valid matrix evidence", async () => {
+  snapshotApplication("2.0.0", { "@onyx/jobs": "2.x" });
+  await addJobsMatrixRecord("2.0.0");
+  const report = JSON.parse(onyx(["check", "--json"]).stdout);
+  expect(report.compatibility.snapshot).toBeUndefined();
+  expect(report.compatibility.relationships).toMatchObject([{ verdict: "tested" }]);
+  expect(report.diagnostics).toMatchObject([
+    { code: "ONYX2016", cause: expect.stringContaining("Ecosystem Snapshot") },
+  ]);
+});

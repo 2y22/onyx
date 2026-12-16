@@ -152,6 +152,24 @@ test("a verified candidate requires the Application's own consent", async () => 
     { kind: "individual", evidence: "matrix", changes: [{ to: rc }] },
   ]);
 });
+test("consent to @onyx/core alone offers Core toolchain candidates without other prereleases", async () => {
+  registry.publish(adapter("1.1.0-rc.1"), ...snapshot("1.6.0-rc.1", "1.0.0"));
+  writeJson(join(app, "package.json"), {
+    ...(await manifest().json()),
+    onyx: { prereleases: ["@onyx/core"] },
+  });
+  expect(await preview()).toMatchObject([
+    {
+      kind: "coordinated",
+      evidence: "snapshot",
+      changes: [
+        { package: "@onyx/core", from: "1.5.0", to: "1.6.0-rc.1" },
+        { package: "@onyx/compiler", from: "1.5.0", to: "1.6.0-rc.1" },
+        { package: "@onyx/cli", from: "1.5.0", to: "1.6.0-rc.1" },
+      ],
+    },
+  ]);
+});
 test("a new transitive prerelease also needs consent", async () => {
   registry.publish(
     { ...adapter("1.1.0"), dependencies: { helper: "1.0.0-rc.1" } },

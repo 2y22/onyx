@@ -47,10 +47,14 @@ export function prereleaseConsent(
   return new Set(value);
 }
 
-/** Whether the Application consents to prereleases of `name`. */
+export function hasPrereleaseConsent(consent: ReadonlySet<string>, name: string): boolean {
+  if (consent.has(name)) return true;
+  return TOOLCHAIN_NAMES.has(name) && TOOLCHAIN.some((t) => consent.has(t.name));
+}
+
 export function consentsTo(tree: InstalledTree, name: string): boolean {
   const consent = prereleaseConsent(tree);
-  return consent !== undefined && consent !== "invalid" && consent.has(name);
+  return consent !== undefined && consent !== "invalid" && hasPrereleaseConsent(consent, name);
 }
 
 /**

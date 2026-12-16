@@ -200,7 +200,7 @@ describe("upgrade choices", () => {
       const diagnostics = await check(
         {
           ...adapterNeedsCore2,
-          onyx: { prereleases: ["@onyx/core", "@onyx/compiler", "@onyx/cli"] },
+          onyx: { prereleases: ["@onyx/core"] },
         },
         releases,
       );

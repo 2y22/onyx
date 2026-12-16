@@ -32,9 +32,46 @@ export function coreRange(pkg: InstalledPackage): string | undefined {
   return typeof range === "string" ? range : undefined;
 }
 
-/** Whether an installed version satisfies a declared range. */
-export function satisfies(version: string, range: string): boolean {
-  return semver.satisfies(version, range);
+/**
+ * The Application's Prerelease Consent: `"onyx": { "prereleases": [names] }` in its package.json
+ * (ADR-0009). Undefined when absent; "invalid" when written as anything but a list of names,
+ * which consents to nothing.
+ */
+export function prereleaseConsent(
+  tree: InstalledTree,
+): ReadonlySet<string> | "invalid" | undefined {
+  const onyx = tree.root.manifest.onyx;
+  if (!onyx || typeof onyx !== "object" || !("prereleases" in onyx)) return undefined;
+  const value = (onyx as { prereleases: unknown }).prereleases;
+  if (!Array.isArray(value) || !value.every((name) => typeof name === "string")) return "invalid";
+  return new Set(value);
+}
+
+/** Whether the Application consents to prereleases of `name`. */
+export function consentsTo(tree: InstalledTree, name: string): boolean {
+  const consent = prereleaseConsent(tree);
+  return consent !== undefined && consent !== "invalid" && consent.has(name);
+}
+
+/**
+ * Whether the installed `version` of `name` satisfies a declared range. A prerelease satisfies
+ * no range unless the Application consents to prereleases of `name`; with consent it satisfies
+ * every range it is inside, as semver's `includePrerelease` reads it.
+ */
+export function satisfies(
+  tree: InstalledTree,
+  name: string,
+  version: string,
+  range: string,
+): boolean {
+  const consented = consentsTo(tree, name);
+  if (semver.prerelease(version) && !consented) return false;
+  return semver.satisfies(version, range, { includePrerelease: consented });
+}
+
+/** Whether a prerelease failed a range only for want of consent. */
+export function unconsentedPrerelease(tree: InstalledTree, name: string, version: string): boolean {
+  return semver.prerelease(version) !== null && !consentsTo(tree, name);
 }
 
 /** The shortest dependency path from the Application to `pkg`, as names. */

@@ -32,6 +32,8 @@ export const DiagnosticCode = {
   MissingRequiredDependency: "ONYX2013",
   /** An installed Onyx dependency is outside the range the depending Onyx package declares. */
   DependencyOutOfRange: "ONYX2014",
+  /** The Application's Prerelease Consent is not a list of package names. */
+  InvalidPrereleaseConsent: "ONYX2015",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

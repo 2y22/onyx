@@ -254,3 +254,84 @@ const CONTRADICTION: Diagnostic = {
     "@acme/x requires Core >=1.4.0 <2.0.0 and @acme/y requires Core >=2.0.0 <3.0.0. The ranges don't overlap, and an Application resolves exactly one Core, so no install satisfies both.",
   fix: "Use releases of @acme/x and @acme/y, or of the packages that bring them in, whose Core ranges overlap. Installing a second Core never resolves this.",
 };
+
+describe("Prerelease Consent", () => {
+  const rc = (range: string, onyx?: unknown, extra: Partial<PackageSpec> = {}) =>
+    writeOnyxApplication(app, {
+      core: "2.1.0-rc.1",
+      onyx,
+      dependencies: { "@acme/adapter": "1.0.0" },
+      installed: { "node_modules/@acme/adapter": onyxPackage("@acme/adapter", range, extra) },
+    });
+
+  test.each([">=2.0.0 <3.0.0", ">=2.1.0-rc.0 <3.0.0"])(
+    "a prerelease Core fails the range %p without consent, even one that names a prerelease",
+    (range) => {
+      rc(range);
+      expect(check("2.1.0-rc.1")).toEqual([
+        {
+          code: "ONYX2011",
+          severity: "error",
+          title: `@acme/adapter requires Core ${range}, but Core 2.1.0-rc.1 is installed`,
+          location: { file: "node_modules/@acme/adapter/package.json", line: 5, column: 5 },
+          declaration: `"@onyx/core": "${range}"`,
+          path: ["fixture-application", "@acme/adapter"],
+          versions: [{ package: "@onyx/core", installed: "2.1.0-rc.1", required: range }],
+          cause:
+            "The installed Core 2.1.0-rc.1 is a prerelease, and the Application has not consented to prereleases of @onyx/core, so it satisfies no range.",
+          fix: `Install a stable version of Core, the compiler and the CLI in ${range}, or consent by listing "@onyx/core" in "onyx": { "prereleases": [...] } in the Application's package.json.`,
+        },
+      ]);
+    },
+  );
+
+  test("a prerelease Core passes with the Application's consent to prereleases of Core", () => {
+    rc(">=2.0.0 <3.0.0", { prereleases: ["@onyx/core"] });
+    expect(check("2.1.0-rc.1")).toEqual([]);
+  });
+
+  test("consent to one package's prereleases is not consent to another's", () => {
+    rc(">=2.0.0 <3.0.0", { prereleases: ["@acme/adapter"] });
+    expect(check("2.1.0-rc.1").map((d) => d.code)).toEqual(["ONYX2011"]);
+  });
+
+  test("consent still requires the prerelease to be inside the range", () => {
+    rc(">=2.2.0 <3.0.0", { prereleases: ["@onyx/core"] });
+    expect(check("2.1.0-rc.1").map((d) => d.code)).toEqual(["ONYX2011"]);
+  });
+
+  test("a prerelease Onyx dependency needs consent too", () => {
+    writeOnyxApplication(app, {
+      core: "1.5.0",
+      dependencies: { "@acme/sessions": "1.0.0" },
+      installed: {
+        "node_modules/@acme/sessions": onyxPackage("@acme/sessions", ">=1.4.0 <2.0.0", {
+          peerDependencies: { "@acme/metrics": ">=1.0.0 <2.0.0" },
+        }),
+        "node_modules/@acme/metrics": onyxPackage("@acme/metrics", ">=1.4.0 <2.0.0", {
+          version: "1.3.0-beta.2",
+        }),
+      },
+    });
+    expect(check("1.5.0").map((d) => d.code)).toEqual(["ONYX2014"]);
+  });
+
+  test.each([true, "@onyx/core", [1], { "@onyx/core": true }])(
+    "rejects consent written as %p instead of a list of package names",
+    (prereleases) => {
+      rc(">=2.0.0 <3.0.0", { prereleases });
+      const [consent, ...rest] = check("2.1.0-rc.1");
+      expect(consent).toEqual({
+        code: "ONYX2015",
+        severity: "error",
+        title: '"onyx.prereleases" must be a list of package names',
+        location: { file: "package.json", line: 6, column: 5 },
+        declaration: `"prereleases": ${JSON.stringify(prereleases, null, 2).replaceAll("\n", "\n    ")}`,
+        cause: `The Application's package.json sets "onyx.prereleases" to ${JSON.stringify(prereleases)}. Prerelease Consent names each package whose prereleases the Application accepts, so no other value is read as consent.`,
+        fix: 'Write it as a list, such as "prereleases": ["@onyx/core"], or remove it to accept only stable releases.',
+      });
+      // Without valid consent, the prerelease Core is still rejected.
+      expect(rest.map((d) => d.code)).toEqual(["ONYX2011"]);
+    },
+  );
+});

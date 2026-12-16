@@ -40,7 +40,7 @@ export const onyxDependenciesCheck: Check = {
         }
         // A spec that is no semver range (a tag, alias, file or git spec) has no range to judge.
         if (!coreEdge(target) || !semver.validRange(range)) continue;
-        if (satisfies(target.version, range)) continue;
+        if (satisfies(tree, name, target.version, range)) continue;
         diagnostics.push({
           code: DiagnosticCode.DependencyOutOfRange,
           title: `${pkg.name} requires ${name} ${range}, but ${target.version} is installed`,

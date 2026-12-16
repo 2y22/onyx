@@ -57,3 +57,4 @@ Append new codes; never renumber, reuse or remove one. `ONYX20xx` is the toolcha
 | `ONYX2012` | Core ranges       | Two Onyx packages declare Core ranges that don't overlap, so no one Core satisfies both. Reported once per pair, with both dependency paths in `dependencyPaths`. |
 | `ONYX2013` | Onyx dependencies | A required dependency of an Onyx package (in `dependencies`, or a peer not marked optional) is not installed.                                                     |
 | `ONYX2014` | Onyx dependencies | An installed Onyx dependency, required or optional, is outside the range the depending Onyx package declares.                                                     |
+| `ONYX2015` | Core ranges       | The Application's Prerelease Consent, `onyx.prereleases`, is not a list of package names. It consents to nothing.                                                 |

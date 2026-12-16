@@ -36,6 +36,7 @@ export const DiagnosticCode = {
   InvalidPrereleaseConsent: "ONYX2015",
   /** An evidence file, or some of its records, can't be read; what it describes counts as untested. */
   UnreadableEvidence: "ONYX2016",
+  NarrowedCoreRange: "ONYX2017",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

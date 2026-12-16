@@ -58,7 +58,7 @@ The script rewrites the three versions and their internal dependencies, then ref
 
 ## Release matrix
 
-A release first passes the release matrix, run by the Release workflow (`.github/workflows/release.yml`, started by hand) or locally:
+A package release must [preserve stable Core support](docs/compatibility.md#preserve-stable-core-support) and pass the release matrix, run by the Release workflow (`.github/workflows/release.yml`, started by hand) or locally:
 
 ```sh
 bun run release:matrix coordinated <version>         # test the workspace at its lockstep version
@@ -83,7 +83,7 @@ The first check validates the toolchain. It rejects a range or other inexact pin
 
 Later checks walk the installed dependency tree. Every **Onyx Package** in it must declare a bounded **Core Range** that the one installed Core satisfies, and its required Onyx dependencies must be installed within their ranges. Contradictory transitive ranges are reported once as a conflict, with both dependency paths. No prerelease satisfies a range without the Application's **Prerelease Consent** (`"onyx": { "prereleases": ["@onyx/core"] }`). How to declare all of these is in [docs/compatibility.md](docs/compatibility.md).
 
-Every relationship it validates, each Onyx Package against Core and against each Onyx Package it declares, gets a **Compatibility Verdict**: tested (naming the source of the results), untested (disclosing the gap in the evidence) or conflict. Only a conflict fails. Verdicts come from **Compatibility Evidence** that is already installed: **Onyx Verification** in the compiler and **Author-reported Results** in each package. The format and the rules are in [docs/evidence.md](docs/evidence.md).
+Every relationship it validates, each Onyx Package against Core and against each Onyx Package it declares, gets a **Compatibility Verdict**: tested (naming the source of the results), untested (disclosing the gap in the evidence) or conflict. Only a conflict fails. After checking published Core Range history where available, the compiler judges tested combinations from **Compatibility Evidence** that is already installed: **Onyx Verification** in the compiler and **Author-reported Results** in each package. The format and the rules are in [docs/evidence.md](docs/evidence.md).
 
 ## Package boundaries
 

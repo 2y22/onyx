@@ -318,3 +318,25 @@ describe("consumers after candidate testing", () => {
     ]);
   }, 60_000);
 });
+
+test("a minor cannot bypass a failed matrix by excluding the failing Core", async () => {
+  const name = "@acme/widget";
+  registry.publish(
+    ...toolchainReleases("1.2.0", "1.6.0"),
+    onyxRelease(name, "1.1.0", ">=1.2.0 <2.0.0"),
+  );
+  const dir = fixturePackage(name, ">=1.2.0 <2.0.0", ["1.2.0"]);
+  expect((await testRelease(dir, matrixOptions())).blocked).toEqual([
+    expect.stringContaining("failed against Core 1.2.0"),
+  ]);
+  fixturePackage(name, ">=1.6.0 <2.0.0", ["1.2.0"]);
+  expect((await testRelease(dir, matrixOptions())).blocked).toEqual([]);
+  const gate = Bun.spawn([process.execPath, "run", "release:narrowing", dir], {
+    env: registryEnv(registry),
+    stderr: "pipe",
+  });
+  const [code, stderr] = await Promise.all([gate.exited, gate.stderr.text()]);
+  expect(code).toBe(1);
+  expect(stderr).toContain("@acme/widget 1.2.0");
+  expect(stderr).toContain(">=1.2.0 <2.0.0");
+}, 60_000);

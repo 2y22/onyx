@@ -24,6 +24,8 @@ test("the release workflow reaches its dry-run release only after the release ma
   const runs = (job: string) => (workflow.jobs[job]?.steps ?? []).flatMap((s) => s.run ?? []);
   expect(runs("release-matrix").some((run) => run.includes("bun run release:matrix"))).toBe(true);
   expect(workflow.jobs.release?.needs).toContain("release-matrix");
+  expect(runs("core-range").some((run) => run.includes("bun run release:narrowing"))).toBe(true);
+  expect(workflow.jobs.release?.needs).toContain("core-range");
   const everyRun = Object.keys(workflow.jobs).flatMap(runs).join("\n");
   expect(everyRun).not.toMatch(/\bpublish\b/);
 });

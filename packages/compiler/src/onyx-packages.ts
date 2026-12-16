@@ -64,7 +64,10 @@ export function satisfies(
   version: string,
   range: string,
 ): boolean {
-  const consented = consentsTo(tree, name);
+  return satisfiesWithConsent(version, range, consentsTo(tree, name));
+}
+
+export function satisfiesWithConsent(version: string, range: string, consented: boolean): boolean {
   if (semver.prerelease(version) && !consented) return false;
   return semver.satisfies(version, range, { includePrerelease: consented });
 }

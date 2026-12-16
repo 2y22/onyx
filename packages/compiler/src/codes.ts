@@ -26,6 +26,10 @@ export const DiagnosticCode = {
   CoreOutOfRange: "ONYX2010",
   /** Two Onyx packages declare Core ranges that don't overlap, so no one Core satisfies both. */
   CoreRangeConflict: "ONYX2011",
+  /** An Onyx package's required dependency is not installed. */
+  MissingRequiredDependency: "ONYX2012",
+  /** An installed Onyx dependency is outside the range the depending Onyx package declares. */
+  DependencyOutOfRange: "ONYX2013",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

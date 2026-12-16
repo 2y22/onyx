@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { runChecks } from "../packages/compiler/src/index.ts";
 import type { Diagnostic } from "../packages/core/src/index.ts";
-import { contradiction, onyxPackage, writeOnyxApplication } from "./fixture-tree.ts";
+import {
+  contradiction,
+  onyxPackage,
+  type PackageSpec,
+  writeOnyxApplication,
+} from "./fixture-tree.ts";
 import { makeTempDir, removeDir } from "./fixture-workspace.ts";
 
 let app: string;
@@ -121,6 +126,105 @@ describe("Core ranges", () => {
   test("reports contradictory transitive ranges as one conflict, with both chains, the installed Core and both ranges", () => {
     writeOnyxApplication(app, contradiction());
     expect(check("1.5.0")).toEqual([CONTRADICTION]);
+  });
+
+  test("passes two unrelated Extensions whose own ranges are satisfied, though neither declares the other", () => {
+    writeOnyxApplication(app, {
+      core: "1.5.0",
+      dependencies: { "@acme/persistence": "1.0.0", "@other/messaging": "3.0.0" },
+      installed: {
+        "node_modules/@acme/persistence": onyxPackage("@acme/persistence", ">=1.4.0 <2.0.0"),
+        "node_modules/@other/messaging": onyxPackage("@other/messaging", ">=1.5.0 <1.6.0", {
+          version: "3.0.0",
+        }),
+      },
+    });
+    expect(check("1.5.0")).toEqual([]);
+  });
+});
+
+describe("Onyx dependencies", () => {
+  /** @acme/sessions with the given dependencies on other Onyx packages, and what is installed. */
+  const sessions = (extra: Partial<PackageSpec>, installed: Record<string, PackageSpec> = {}) =>
+    writeOnyxApplication(app, {
+      core: "1.5.0",
+      dependencies: { "@acme/sessions": "1.0.0" },
+      installed: {
+        "node_modules/@acme/sessions": onyxPackage("@acme/sessions", ">=1.4.0 <2.0.0", extra),
+        ...installed,
+      },
+    });
+  const metrics = (version: string) => ({
+    "node_modules/@acme/metrics": onyxPackage("@acme/metrics", ">=1.4.0 <2.0.0", { version }),
+  });
+
+  test("passes an absent optional dependency, as an optional peer or in optionalDependencies", () => {
+    sessions({
+      peerDependencies: { "@acme/metrics": ">=1.0.0 <2.0.0" },
+      peerDependenciesMeta: { "@acme/metrics": { optional: true } },
+      optionalDependencies: { "@acme/tracing": "^1.0.0" },
+    });
+    expect(check("1.5.0")).toEqual([]);
+  });
+
+  test("passes present dependencies inside their ranges", () => {
+    sessions(
+      {
+        peerDependencies: { "@acme/metrics": ">=1.0.0 <2.0.0" },
+        peerDependenciesMeta: { "@acme/metrics": { optional: true } },
+      },
+      metrics("1.2.0"),
+    );
+    expect(check("1.5.0")).toEqual([]);
+  });
+
+  test("rejects a present optional dependency outside its range", () => {
+    sessions(
+      {
+        peerDependencies: { "@acme/metrics": ">=2.0.0 <3.0.0" },
+        peerDependenciesMeta: { "@acme/metrics": { optional: true } },
+      },
+      metrics("1.2.0"),
+    );
+    expect(check("1.5.0")).toEqual([
+      {
+        code: "ONYX2013",
+        severity: "error",
+        title: "@acme/sessions requires @acme/metrics >=2.0.0 <3.0.0, but 1.2.0 is installed",
+        location: { file: "node_modules/@acme/sessions/package.json", line: 6, column: 5 },
+        declaration: '"@acme/metrics": ">=2.0.0 <3.0.0"',
+        path: ["fixture-application", "@acme/sessions", "@acme/metrics"],
+        versions: [{ package: "@acme/metrics", installed: "1.2.0", required: ">=2.0.0 <3.0.0" }],
+        cause:
+          "@acme/sessions declares @acme/metrics >=2.0.0 <3.0.0 in its peerDependencies, and the installed @acme/metrics 1.2.0 is outside it. An optional dependency may be absent, but one that is present must satisfy its range.",
+        fix: "Install a version of @acme/metrics in >=2.0.0 <3.0.0, or use a release of @acme/sessions whose range for it includes 1.2.0.",
+      },
+    ]);
+  });
+
+  test("rejects a missing required dependency", () => {
+    sessions({ peerDependencies: { "@acme/security": "^1.0.0" } });
+    expect(check("1.5.0")).toEqual([
+      {
+        code: "ONYX2012",
+        severity: "error",
+        title: "@acme/sessions requires @acme/security, which is not installed",
+        location: { file: "node_modules/@acme/sessions/package.json", line: 6, column: 5 },
+        declaration: '"@acme/security": "^1.0.0"',
+        path: ["fixture-application", "@acme/sessions", "@acme/security"],
+        versions: [{ package: "@acme/security", required: "^1.0.0" }],
+        cause:
+          "@acme/sessions declares @acme/security ^1.0.0 as a required dependency in its peerDependencies, and nothing installed resolves it.",
+        fix: 'Add "@acme/security" at a version in ^1.0.0 to the Application\'s dependencies, then run bun install.',
+      },
+    ]);
+  });
+
+  test("rejects a required Onyx dependency in dependencies that is outside its range", () => {
+    sessions({ dependencies: { "@acme/metrics": "^2.0.0" } }, metrics("1.2.0"));
+    expect(check("1.5.0").map((d) => [d.code, d.title])).toEqual([
+      ["ONYX2013", "@acme/sessions requires @acme/metrics ^2.0.0, but 1.2.0 is installed"],
+    ]);
   });
 });
 

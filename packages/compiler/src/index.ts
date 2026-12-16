@@ -12,6 +12,7 @@ export {
   runChecks,
 } from "./check.ts";
 export { DiagnosticCode } from "./codes.ts";
+export { coreRangesCheck, isBounded } from "./core-ranges.ts";
 export {
   INSTALLED_DEPENDENCY_FIELDS,
   type InstalledManifest,
@@ -20,4 +21,5 @@ export {
   walkInstalledTree,
 } from "./installed-tree.ts";
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
+export { onyxDependenciesCheck } from "./onyx-dependencies.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";

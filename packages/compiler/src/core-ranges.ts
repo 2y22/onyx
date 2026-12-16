@@ -1,19 +1,9 @@
-import { join } from "node:path";
 import type { Diagnostic } from "@onyx/core";
 import semver from "semver";
 import type { Check } from "./check.ts";
 import { DiagnosticCode } from "./codes.ts";
-import {
-  INSTALLED_DEPENDENCY_FIELDS,
-  type InstalledPackage,
-  type InstalledTree,
-} from "./installed-tree.ts";
-import { locateEntry } from "./manifest.ts";
-import { TOOLCHAIN } from "./toolchain.ts";
-
-const CORE = "@onyx/core";
-/** Core and the tools the toolchain check pins exactly; they declare no Core range. */
-const EXEMPT = new Set<string>(TOOLCHAIN.map((t) => t.name));
+import type { InstalledPackage, InstalledTree } from "./installed-tree.ts";
+import { CORE, coreField, entryOf, onyxPackages, satisfies } from "./onyx-packages.ts";
 
 /**
  * Validates every Onyx package in the installed tree against the one Core the Application
@@ -28,16 +18,14 @@ export const coreRangesCheck: Check = {
     const appCore = tree.dependency(tree.application, CORE);
     const diagnostics: Diagnostic[] = [];
     const declared: Declared[] = [];
-    for (const pkg of tree.packages) {
-      if (EXEMPT.has(pkg.name)) continue;
-      const field = coreField(pkg);
-      if (!field) continue;
+    for (const pkg of onyxPackages(tree)) {
+      const field = coreField(pkg) as string;
       const core = tree.dependency(pkg, CORE) ?? appCore;
       const range = pkg.manifest.peerDependencies?.[CORE];
       const base = {
         severity: "error" as const,
         path: tree.pathTo(pkg),
-        ...entry(pkg, [range === undefined ? field : "peerDependencies", CORE]),
+        ...entryOf(pkg, [range === undefined ? field : "peerDependencies", CORE]),
       };
       const installed = core ? { installed: core.version } : {};
       if (range === undefined) {
@@ -118,11 +106,6 @@ function conflict(first: Declared, second: Declared, tree: InstalledTree): Diagn
   };
 }
 
-/** The first installed dependency field that names Core, which makes the package an Onyx package. */
-function coreField(pkg: InstalledPackage): string | undefined {
-  return INSTALLED_DEPENDENCY_FIELDS.find((field) => pkg.manifest[field]?.[CORE] !== undefined);
-}
-
 /** A range is bounded when it is valid semver and every alternative has an upper bound. */
 export function isBounded(range: string): boolean {
   if (!semver.validRange(range)) return false;
@@ -133,10 +116,6 @@ export function isBounded(range: string): boolean {
   );
 }
 
-function satisfies(version: string, range: string): boolean {
-  return semver.satisfies(version, range);
-}
-
 /** A bounded range to suggest: from the range's own minimum, else from the installed Core, to the next major. */
 function suggestRange(range: string | undefined, core: InstalledPackage | undefined): string {
   const min = range && semver.validRange(range) ? semver.minVersion(range) : null;
@@ -144,8 +123,4 @@ function suggestRange(range: string | undefined, core: InstalledPackage | undefi
     min && semver.gt(min, "0.0.0") ? min : (semver.parse(core?.version) ?? semver.parse("1.0.0"));
   if (!lower) return ">=1.0.0 <2.0.0";
   return `>=${lower.major}.${lower.minor}.${lower.patch} <${lower.major + 1}.0.0`;
-}
-
-function entry(pkg: InstalledPackage, keys: string[]) {
-  return locateEntry(join(pkg.dir, "package.json"), pkg.manifestFile, keys) ?? {};
 }

@@ -39,17 +39,19 @@ To add a check: write it as a `Check`, add it to `defaultChecks` after the toolc
 
 Append new codes; never renumber, reuse or remove one. `ONYX20xx` is the toolchain and package compatibility ([spec #185](https://github.com/2y22/onyx/issues/185)).
 
-| Code       | Check       | Problem                                                                                                                                                        |
-| ---------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ONYX2000` | (runner)    | The Application's package.json is missing or is not valid JSON.                                                                                                |
-| `ONYX2001` | toolchain   | Core, the compiler or the CLI is pinned to a range, tag or other specifier, not an exact version.                                                              |
-| `ONYX2002` | toolchain   | The three are pinned exactly, but to different versions.                                                                                                       |
-| `ONYX2003` | toolchain   | The installed three are different versions (stale tools).                                                                                                      |
-| `ONYX2004` | toolchain   | The installed version differs from the manifest's exact pin.                                                                                                   |
-| `ONYX2005` | toolchain   | The manifest doesn't declare one of the three.                                                                                                                 |
-| `ONYX2006` | toolchain   | One of the three is pinned but not installed.                                                                                                                  |
-| `ONYX2007` | toolchain   | A CLI from outside the project, at a version other than the project's pin, refuses to check ([ADR-0007](adr/0007-project-local-cli-identified-by-install.md)). |
-| `ONYX2008` | core-ranges | An Onyx package depends on Core but declares no Core range in its `peerDependencies` ([ADR-0008](adr/0008-core-range-is-a-bounded-peer-dependency.md)).        |
-| `ONYX2009` | core-ranges | An Onyx package's Core range is not a semver range with an upper bound, such as `>=1.4.0`, `*` or `workspace:*`.                                               |
-| `ONYX2010` | core-ranges | The installed Core is outside an Onyx package's Core range.                                                                                                    |
-| `ONYX2011` | core-ranges | Two Onyx packages declare Core ranges that don't overlap, so no one Core satisfies both. Reported once per pair, with both dependency paths.                   |
+| Code       | Check             | Problem                                                                                                                                                        |
+| ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ONYX2000` | (runner)          | The Application's package.json is missing or is not valid JSON.                                                                                                |
+| `ONYX2001` | toolchain         | Core, the compiler or the CLI is pinned to a range, tag or other specifier, not an exact version.                                                              |
+| `ONYX2002` | toolchain         | The three are pinned exactly, but to different versions.                                                                                                       |
+| `ONYX2003` | toolchain         | The installed three are different versions (stale tools).                                                                                                      |
+| `ONYX2004` | toolchain         | The installed version differs from the manifest's exact pin.                                                                                                   |
+| `ONYX2005` | toolchain         | The manifest doesn't declare one of the three.                                                                                                                 |
+| `ONYX2006` | toolchain         | One of the three is pinned but not installed.                                                                                                                  |
+| `ONYX2007` | toolchain         | A CLI from outside the project, at a version other than the project's pin, refuses to check ([ADR-0007](adr/0007-project-local-cli-identified-by-install.md)). |
+| `ONYX2008` | core-ranges       | An Onyx package depends on Core but declares no Core range in its `peerDependencies` ([ADR-0008](adr/0008-core-range-is-a-bounded-peer-dependency.md)).        |
+| `ONYX2009` | core-ranges       | An Onyx package's Core range is not a semver range with an upper bound, such as `>=1.4.0`, `*` or `workspace:*`.                                               |
+| `ONYX2010` | core-ranges       | The installed Core is outside an Onyx package's Core range.                                                                                                    |
+| `ONYX2011` | core-ranges       | Two Onyx packages declare Core ranges that don't overlap, so no one Core satisfies both. Reported once per pair, with both dependency paths.                   |
+| `ONYX2012` | onyx-dependencies | A required dependency of an Onyx package (in `dependencies`, or a peer not marked optional) is not installed.                                                  |
+| `ONYX2013` | onyx-dependencies | An installed Onyx dependency, required or optional, is outside the range the depending Onyx package declares.                                                  |

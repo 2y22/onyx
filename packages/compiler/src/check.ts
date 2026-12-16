@@ -3,6 +3,7 @@ import { DiagnosticCode } from "./codes.ts";
 import { coreRangesCheck } from "./core-ranges.ts";
 import { type InstalledTree, walkInstalledTree } from "./installed-tree.ts";
 import { type ApplicationManifest, MANIFEST_FILE, readManifest } from "./manifest.ts";
+import { onyxDependenciesCheck } from "./onyx-dependencies.ts";
 import { toolchainCheck } from "./toolchain.ts";
 
 /** The CLI that runs the checks, which may be the project's own or one from outside it. */
@@ -33,7 +34,11 @@ export interface Check {
  * The checks in the order they run. The toolchain check comes first: every later check
  * relies on the project-local Core, compiler and CLI being one exact version.
  */
-export const defaultChecks: readonly Check[] = [toolchainCheck, coreRangesCheck];
+export const defaultChecks: readonly Check[] = [
+  toolchainCheck,
+  coreRangesCheck,
+  onyxDependenciesCheck,
+];
 
 export interface RunChecksOptions {
   cli: RunningCli;

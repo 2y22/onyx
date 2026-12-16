@@ -38,10 +38,12 @@ const cli = (version: string) => ({
 async function check(spec: OnyxApplicationSpec, releases: FixtureRelease[]) {
   writeOnyxApplication(app, spec);
   registry.publish(...releases);
-  return checkWithChoices(app, {
-    cli: cli(spec.core),
-    releases: registryReleases({ default: { url: registry.url } }),
-  });
+  return (
+    await checkWithChoices(app, {
+      cli: cli(spec.core),
+      releases: registryReleases({ default: { url: registry.url } }),
+    })
+  ).diagnostics;
 }
 
 const choicesOf = (diagnostics: Diagnostic[], code: string) =>
@@ -238,7 +240,7 @@ describe("upgrade choices", () => {
     const url = registry.url;
     registry.stop();
     writeOnyxApplication(app, contradiction("1.5.0"));
-    const diagnostics = await checkWithChoices(app, {
+    const { diagnostics } = await checkWithChoices(app, {
       cli: cli("1.5.0"),
       releases: registryReleases({ default: { url } }),
     });
@@ -314,7 +316,7 @@ describe("upgrade choices", () => {
         installed: { core: "1.5.0", compiler: "1.4.0", cli: "1.5.0" },
       });
       registry.publish(...releases);
-      const diagnostics = await checkWithChoices(app, {
+      const { diagnostics } = await checkWithChoices(app, {
         cli: cli("1.5.0"),
         releases: registryReleases({ default: { url: registry.url } }),
       });
@@ -354,7 +356,7 @@ describe("upgrade choices", () => {
         installed: { core: "1.6.0", compiler: "1.5.0", cli: "1.6.0" },
       });
       registry.publish(...releases);
-      const diagnostics = await checkWithChoices(app, {
+      const { diagnostics } = await checkWithChoices(app, {
         cli: cli("1.6.0"),
         releases: registryReleases({ default: { url: registry.url } }),
       });

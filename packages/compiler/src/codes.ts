@@ -34,6 +34,8 @@ export const DiagnosticCode = {
   DependencyOutOfRange: "ONYX2014",
   /** The Application's Prerelease Consent is not a list of package names. */
   InvalidPrereleaseConsent: "ONYX2015",
+  /** An evidence file, or some of its records, can't be read; what it describes counts as untested. */
+  UnreadableEvidence: "ONYX2016",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

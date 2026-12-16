@@ -11,6 +11,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "onyx-evidence.json",
     "src"
   ],
   "dependencies": {

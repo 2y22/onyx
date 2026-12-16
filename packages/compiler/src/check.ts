@@ -2,12 +2,15 @@ import type { Diagnostic, UpgradeChoice } from "@onyx/core";
 import { DiagnosticCode } from "./codes.ts";
 import { coreRangesCheck } from "./core-ranges.ts";
 import { duplicateCoreCheck } from "./duplicate-core.ts";
+import { type EvidenceProblem, readEvidence } from "./evidence.ts";
 import { type InstalledTree, readInstalledTree } from "./installed-tree.ts";
 import { type ApplicationManifest, MANIFEST_FILE, readManifest } from "./manifest.ts";
 import { onyxDependenciesCheck } from "./onyx-dependencies.ts";
+import { onyxPackages } from "./onyx-packages.ts";
 import type { ReleaseSource } from "./registry.ts";
 import { toolchainCheck } from "./toolchain.ts";
 import { computeChoices, type Planner, planner } from "./upgrade-choices.ts";
+import { type Compatibility, compatibilityVerdicts } from "./verdicts.ts";
 
 /** The CLI that runs the checks, which may be the project's own or one from outside it. */
 export interface RunningCli {
@@ -58,45 +61,71 @@ export interface CheckWithChoicesOptions extends RunChecksOptions {
   releases: ReleaseSource;
 }
 
+/** What `onyx check` found: its diagnostics, and a verdict for every relationship it validated. */
+export interface CheckResult {
+  diagnostics: Diagnostic[];
+  /** Missing when a prerequisite check failed, or the manifest can't be read, so nothing was validated. */
+  compatibility?: Compatibility;
+}
+
 /** Runs the checks of `onyx check` against the Application in `projectDir`. Never changes it. */
+export function checkApplication(projectDir: string, options: RunChecksOptions): CheckResult {
+  const { found, compatibility } = run(projectDir, options);
+  return { diagnostics: found.map((f) => f.diagnostic), ...(compatibility && { compatibility }) };
+}
+
+/** The diagnostics of `checkApplication` alone. */
 export function runChecks(projectDir: string, options: RunChecksOptions): Diagnostic[] {
-  return run(projectDir, options).diagnostics.map(([, d]) => d);
+  return checkApplication(projectDir, options).diagnostics;
 }
 
 export async function checkWithChoices(
   projectDir: string,
   options: CheckWithChoicesOptions,
-): Promise<Diagnostic[]> {
-  const { context, diagnostics } = run(projectDir, options);
-  if (!context) return diagnostics.map(([, d]) => d);
+): Promise<CheckResult> {
+  const { context, found, compatibility } = run(projectDir, options);
   let engine: Planner | undefined;
-  const choiceContext: ChoiceContext = {
+  const choiceContext = context && {
     ...context,
     planner: () => {
       engine ??= planner(context.installedTree(), options.releases);
       return engine;
     },
   };
-  const result: Diagnostic[] = [];
-  for (const [check, diagnostic] of diagnostics) {
-    let found: UpgradeChoice[] | undefined;
+  const diagnostics: Diagnostic[] = [];
+  for (const { check, diagnostic } of found) {
+    const offer = choiceContext && check?.choices;
+    if (!offer) {
+      diagnostics.push(diagnostic);
+      continue;
+    }
+    let offered = false;
     const choices = await computeChoices(async () => {
-      found = await check?.choices?.(diagnostic, choiceContext);
-      return found ?? [];
+      const computed = await offer(diagnostic, choiceContext);
+      offered = computed !== undefined;
+      return computed ?? [];
     });
-    result.push(
-      choices.status === "unavailable" || found ? { ...diagnostic, choices } : diagnostic,
+    diagnostics.push(
+      offered || choices.status === "unavailable" ? { ...diagnostic, choices } : diagnostic,
     );
   }
-  return result;
+  return { diagnostics, ...(compatibility && { compatibility }) };
 }
 
-function run(projectDir: string, options: RunChecksOptions) {
+interface Found {
+  check?: Check;
+  diagnostic: Diagnostic;
+}
+
+function run(
+  projectDir: string,
+  options: RunChecksOptions,
+): { context?: CheckContext; found: Found[]; compatibility?: Compatibility } {
   let manifest: ApplicationManifest;
   try {
     manifest = readManifest(projectDir);
   } catch (error) {
-    return { context: undefined, diagnostics: [[undefined, unreadableManifest(error)]] as const };
+    return { found: [{ diagnostic: unreadableManifest(error) }] };
   }
   let tree: InstalledTree | undefined;
   const context: CheckContext = {
@@ -108,13 +137,30 @@ function run(projectDir: string, options: RunChecksOptions) {
       return tree;
     },
   };
-  const diagnostics: [Check | undefined, Diagnostic][] = [];
+  const found: Found[] = [];
   for (const check of options.checks ?? defaultChecks) {
-    const found = check.run(context);
-    diagnostics.push(...found.map((d): [Check, Diagnostic] => [check, d]));
-    if (check.prerequisite && found.some((d) => d.severity === "error")) break;
+    const diagnostics = check.run(context);
+    found.push(...diagnostics.map((diagnostic) => ({ check, diagnostic })));
+    if (check.prerequisite && diagnostics.some((d) => d.severity === "error")) {
+      return { context, found };
+    }
   }
-  return { context, diagnostics };
+  const installed = context.installedTree();
+  const evidence = readEvidence(installed, onyxPackages(installed));
+  found.push(...evidence.problems.map((p) => ({ diagnostic: unreadableEvidence(p) })));
+  return { context, found, compatibility: compatibilityVerdicts(installed, evidence, Bun.version) };
+}
+
+/** Evidence that can't be read counts as none, so it warns and never fails the check. */
+function unreadableEvidence(problem: EvidenceProblem): Diagnostic {
+  return {
+    code: DiagnosticCode.UnreadableEvidence,
+    severity: "warning",
+    title: `Compatibility evidence in ${problem.file} was not read`,
+    location: { file: problem.file, line: 1, column: 1 },
+    cause: `The evidence was set aside because ${problem.cause}. The combinations it describes are reported as untested.`,
+    fix: "Install a release of the package whose evidence follows docs/evidence.md, or ask its maintainers to fix the file. Nothing else needs to change.",
+  };
 }
 
 function unreadableManifest(error: unknown): Diagnostic {

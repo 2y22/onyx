@@ -152,6 +152,10 @@ describe("checkBoundaries", () => {
   test.each([
     ["a value import", 'import { registry } from "@onyx/core/src/registry.ts";\n'],
     ["a type-only import", 'import type { Registry } from "@onyx/core/src/registry.ts";\n'],
+    [
+      "a type-only import next to a type alias",
+      'import type { Registry } from "@onyx/core/src/registry.ts";\nexport type Key = keyof Registry;\n',
+    ],
     ["a re-export", 'export * from "@onyx/core/src/registry.ts";\n'],
     ["a dynamic import", 'export const load = () => import("@onyx/core/src/registry.ts");\n'],
   ])("rejects %s of another package's internals", (_kind, code) => {

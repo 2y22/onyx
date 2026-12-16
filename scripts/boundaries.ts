@@ -188,7 +188,9 @@ function* importsOf(root: string, pkg: WorkspacePackage): Generator<SourceImport
     // It also rejects a shebang line, such as a bin's.
     const valueOnly = code
       .replace(/^#!.*/, "")
-      .replace(/\b(import|export)\s+type\s+(?=[{*\w$])/g, "$1 ")
+      .replace(/\bimport\s+type\s+(?=[{*\w$])/g, "import ")
+      // `export type` before a name is a type alias declaration, not a re-export, so it stays.
+      .replace(/\bexport\s+type\s+(?=[{*])/g, "export ")
       .replace(/([{,]\s*)type\s+(?=[\w$])/g, "$1");
     const lines = code.split("\n");
     for (const { path: specifier } of new Bun.Transpiler({ loader }).scanImports(valueOnly)) {

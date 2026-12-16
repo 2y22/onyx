@@ -1,0 +1,23 @@
+// Stable diagnostic codes of `onyx check` and `onyx build`. Every code is listed, with its
+// meaning, in docs/diagnostics.md. Append new codes; never renumber, reuse or remove one.
+// ONYX20xx: the toolchain and package compatibility (spec #185).
+export const DiagnosticCode = {
+  /** The Application's package.json is missing or is not valid JSON. */
+  UnreadableManifest: "ONYX2000",
+  /** Core, the compiler or the CLI is pinned to a range or other spec, not an exact version. */
+  InexactPin: "ONYX2001",
+  /** Core, the compiler and the CLI are pinned exactly, but not to one version. */
+  PinsDisagree: "ONYX2002",
+  /** The installed Core, compiler and CLI are not one version (stale tools). */
+  StaleTools: "ONYX2003",
+  /** The installed version differs from the manifest's exact pin. */
+  InstallDiffersFromPin: "ONYX2004",
+  /** The manifest declares no dependency on Core, the compiler or the CLI. */
+  MissingPin: "ONYX2005",
+  /** The manifest pins Core, the compiler or the CLI, but it is not installed. */
+  NotInstalled: "ONYX2006",
+  /** A CLI from outside the project, at a version other than the project's pin, refuses to check. */
+  ForeignCli: "ONYX2007",
+} as const;
+
+export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

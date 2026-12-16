@@ -45,26 +45,36 @@ test("Core wraps diagnostics in a versioned machine-readable report", () => {
   expect(diagnosticReport("check", []).ok).toBe(true);
 });
 
-test("Core renders the dependency path a version fact belongs to, for diagnostics that span several", () => {
-  const conflict: Diagnostic = {
-    code: "ONYX2011",
+test("Core renders every dependency path of a diagnostic with its version and location", () => {
+  const duplicate: Diagnostic = {
+    code: "ONYX9999",
     severity: "error",
-    title: "a and b require Core ranges that no one Core satisfies",
-    versions: [
-      { package: "@onyx/core", installed: "1.5.0", required: ">=1.4.0 <2.0.0", path: ["app", "a"] },
-      { package: "@onyx/core", installed: "1.5.0", required: ">=2.0.0 <3.0.0", path: ["app", "b"] },
+    title: "Two copies",
+    dependencyPaths: [
+      {
+        path: ["fixture-application", "@onyx/core"],
+        installed: "2.0.0",
+        directory: "node_modules/@onyx/core",
+      },
+      {
+        path: ["fixture-application", "pkg-a", "@onyx/core"],
+        installed: "1.5.0",
+        required: "1.5.0",
+        directory: "node_modules/pkg-a/node_modules/@onyx/core",
+      },
     ],
-    cause: "The ranges don't overlap.",
-    fix: "Use releases whose ranges overlap.",
+    cause: "Because.",
+    fix: "Do this.",
   };
-  expect(renderDiagnostics([conflict])).toBe(
+  expect(renderDiagnostics([duplicate])).toBe(
     [
-      "error ONYX2011 · a and b require Core ranges that no one Core satisfies",
-      "  @onyx/core: installed 1.5.0, required >=1.4.0 <2.0.0, via app → a",
-      "  @onyx/core: installed 1.5.0, required >=2.0.0 <3.0.0, via app → b",
-      "  cause: The ranges don't overlap.",
-      "  fix: Use releases whose ranges overlap.",
+      "error ONYX9999 · Two copies",
+      "  via fixture-application → @onyx/core: installed 2.0.0 at node_modules/@onyx/core",
+      "  via fixture-application → pkg-a → @onyx/core: installed 1.5.0, required 1.5.0 at node_modules/pkg-a/node_modules/@onyx/core",
+      "  cause: Because.",
+      "  fix: Do this.",
       "",
     ].join("\n"),
   );
+  expect(diagnosticReport("check", [duplicate]).diagnostics[0]).toEqual(duplicate);
 });

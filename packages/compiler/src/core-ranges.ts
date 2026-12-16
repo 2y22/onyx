@@ -2,29 +2,39 @@ import type { Diagnostic } from "@onyx/core";
 import semver from "semver";
 import type { Check } from "./check.ts";
 import { DiagnosticCode } from "./codes.ts";
-import type { InstalledPackage, InstalledTree } from "./installed-tree.ts";
-import { CORE, coreField, entryOf, onyxPackages, satisfies } from "./onyx-packages.ts";
+import { type InstalledPackage, type InstalledTree, pathLabels } from "./installed-tree.ts";
+import {
+  CORE,
+  coreEdge,
+  coreRange,
+  entryOf,
+  onyxPackages,
+  pathTo,
+  satisfies,
+} from "./onyx-packages.ts";
 
 /**
  * Validates every Onyx package in the installed tree against the one Core the Application
- * installs: each declares a bounded Core range in its peerDependencies (ADR-0008). It reports,
+ * installs: each declares a bounded Core range in its peerDependencies (ADR-0009). It reports,
  * and never re-pins, downgrades, disables or installs anything.
  */
 export const coreRangesCheck: Check = {
-  name: "core-ranges",
+  name: "Core ranges",
   prerequisite: false,
   run(context) {
-    const tree = context.tree();
-    const appCore = tree.dependency(tree.application, CORE);
+    const tree = context.installedTree();
+    // The duplicate Core check runs first, so at most one copy is installed.
+    const [installedCore] = tree.named(CORE);
     const diagnostics: Diagnostic[] = [];
     const declared: Declared[] = [];
     for (const pkg of onyxPackages(tree)) {
-      const field = coreField(pkg) as string;
-      const core = tree.dependency(pkg, CORE) ?? appCore;
-      const range = pkg.manifest.peerDependencies?.[CORE];
+      const edge = coreEdge(pkg) as NonNullable<ReturnType<typeof coreEdge>>;
+      const field = edge.kind;
+      const core = edge.target ?? installedCore;
+      const range = coreRange(pkg);
       const base = {
         severity: "error" as const,
-        path: tree.pathTo(pkg),
+        path: pathTo(tree, pkg),
         ...entryOf(pkg, [range === undefined ? field : "peerDependencies", CORE]),
       };
       const installed = core ? { installed: core.version } : {};
@@ -89,18 +99,23 @@ interface Declared {
 function conflict(first: Declared, second: Declared, tree: InstalledTree): Diagnostic {
   const core = first.core ?? second.core;
   const at = core && !satisfies(core.version, first.range) ? first : second;
-  const fact = (d: Declared) => ({
-    package: CORE,
-    ...(d.core ? { installed: d.core.version } : {}),
-    required: d.range,
-    path: tree.pathTo(d.pkg),
-  });
+  // Each chain ends at Core, with the range its last step declares.
+  const chain = (d: Declared) => {
+    const [path = []] = tree.pathsTo(d.pkg, 1);
+    const edge = coreEdge(d.pkg);
+    return {
+      path: pathLabels(edge ? [...path, edge] : path),
+      ...(d.core ? { installed: d.core.version, directory: d.core.relativeDir } : {}),
+      required: d.range,
+    };
+  };
   const [a, b] = [first.pkg.name, second.pkg.name];
   return {
     code: DiagnosticCode.CoreRangeConflict,
     title: `${a} and ${b} require Core ranges that no one Core satisfies`,
     ...at.base,
-    versions: [fact(first), fact(second)],
+    ...(core ? { versions: [{ package: CORE, installed: core.version }] } : {}),
+    dependencyPaths: [chain(first), chain(second)],
     cause: `${a} requires Core ${first.range} and ${b} requires Core ${second.range}. The ranges don't overlap, and an Application resolves exactly one Core, so no install satisfies both.`,
     fix: `Use releases of ${a} and ${b}, or of the packages that bring them in, whose Core ranges overlap. Installing a second Core never resolves this.`,
   };

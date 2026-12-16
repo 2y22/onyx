@@ -13,12 +13,15 @@ export {
 } from "./check.ts";
 export { DiagnosticCode } from "./codes.ts";
 export { coreRangesCheck, isBounded } from "./core-ranges.ts";
+export { duplicateCoreCheck } from "./duplicate-core.ts";
 export {
-  INSTALLED_DEPENDENCY_FIELDS,
-  type InstalledManifest,
+  type DependencyEdge,
+  type DependencyKind,
+  type DependencyPath,
   type InstalledPackage,
   type InstalledTree,
-  walkInstalledTree,
+  pathLabels,
+  readInstalledTree,
 } from "./installed-tree.ts";
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
 export { onyxDependenciesCheck } from "./onyx-dependencies.ts";

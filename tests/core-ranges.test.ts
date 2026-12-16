@@ -55,7 +55,7 @@ describe("Core ranges", () => {
     });
     expect(check("1.5.0")).toEqual([
       {
-        code: "ONYX2008",
+        code: "ONYX2009",
         severity: "error",
         title: "@third/no-range declares no Core range",
         location: { file: "node_modules/@third/no-range/package.json", line: 5, column: 5 },
@@ -82,7 +82,7 @@ describe("Core ranges", () => {
     });
     expect(check("1.5.0")).toEqual([
       {
-        code: "ONYX2009",
+        code: "ONYX2010",
         severity: "error",
         title: `@third/unbounded declares the unbounded Core range "${range}"`,
         location: { file: "node_modules/@third/unbounded/package.json", line: 5, column: 5 },
@@ -109,7 +109,7 @@ describe("Core ranges", () => {
     });
     expect(check("1.5.0")).toEqual([
       {
-        code: "ONYX2010",
+        code: "ONYX2011",
         severity: "error",
         title: "@acme/adapter requires Core >=1.6.0 <2.0.0, but Core 1.5.0 is installed",
         location: { file: "node_modules/@acme/adapter/package.json", line: 5, column: 5 },
@@ -188,7 +188,7 @@ describe("Onyx dependencies", () => {
     );
     expect(check("1.5.0")).toEqual([
       {
-        code: "ONYX2013",
+        code: "ONYX2014",
         severity: "error",
         title: "@acme/sessions requires @acme/metrics >=2.0.0 <3.0.0, but 1.2.0 is installed",
         location: { file: "node_modules/@acme/sessions/package.json", line: 6, column: 5 },
@@ -206,7 +206,7 @@ describe("Onyx dependencies", () => {
     sessions({ peerDependencies: { "@acme/security": "^1.0.0" } });
     expect(check("1.5.0")).toEqual([
       {
-        code: "ONYX2012",
+        code: "ONYX2013",
         severity: "error",
         title: "@acme/sessions requires @acme/security, which is not installed",
         location: { file: "node_modules/@acme/sessions/package.json", line: 6, column: 5 },
@@ -223,30 +223,31 @@ describe("Onyx dependencies", () => {
   test("rejects a required Onyx dependency in dependencies that is outside its range", () => {
     sessions({ dependencies: { "@acme/metrics": "^2.0.0" } }, metrics("1.2.0"));
     expect(check("1.5.0").map((d) => [d.code, d.title])).toEqual([
-      ["ONYX2013", "@acme/sessions requires @acme/metrics ^2.0.0, but 1.2.0 is installed"],
+      ["ONYX2014", "@acme/sessions requires @acme/metrics ^2.0.0, but 1.2.0 is installed"],
     ]);
   });
 });
 
 const CONTRADICTION: Diagnostic = {
-  code: "ONYX2011",
+  code: "ONYX2012",
   severity: "error",
   title: "@acme/x and @acme/y require Core ranges that no one Core satisfies",
   location: { file: "node_modules/@acme/y/package.json", line: 5, column: 5 },
   declaration: '"@onyx/core": ">=2.0.0 <3.0.0"',
   path: ["fixture-application", "@acme/b", "@acme/y"],
-  versions: [
+  versions: [{ package: "@onyx/core", installed: "1.5.0" }],
+  dependencyPaths: [
     {
-      package: "@onyx/core",
+      path: ["fixture-application", "@acme/a", "@acme/x", "@onyx/core"],
       installed: "1.5.0",
       required: ">=1.4.0 <2.0.0",
-      path: ["fixture-application", "@acme/a", "@acme/x"],
+      directory: "node_modules/@onyx/core",
     },
     {
-      package: "@onyx/core",
+      path: ["fixture-application", "@acme/b", "@acme/y", "@onyx/core"],
       installed: "1.5.0",
       required: ">=2.0.0 <3.0.0",
-      path: ["fixture-application", "@acme/b", "@acme/y"],
+      directory: "node_modules/@onyx/core",
     },
   ],
   cause:

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Diagnostic, DiagnosticReport } from "../packages/core/src/index.ts";
 import { type ApplicationSpec, repoPackage, writeApplication } from "./fixture-application.ts";
-import { contradiction, writeOnyxApplication } from "./fixture-tree.ts";
-import { makeTempDir, removeDir } from "./fixture-workspace.ts";
+import { addPackages, contradiction } from "./fixture-tree.ts";
+import { makeTempDir, removeDir, writeJson } from "./fixture-workspace.ts";
 
 const repoVersion: string = (await Bun.file(join(repoPackage("core"), "package.json")).json())
   .version;
@@ -36,7 +37,51 @@ function onyx(args: string[], bin = join(app, "node_modules", "@onyx", "cli", "s
   };
 }
 
+/** A hoisted layout in which pkg-a nests its own copy of Core next to the Application's. */
+function nestDuplicateCore(app: string): void {
+  const pkgA = join(app, "node_modules", "pkg-a");
+  mkdirSync(join(pkgA, "node_modules", "@onyx", "core"), { recursive: true });
+  writeJson(join(pkgA, "package.json"), {
+    name: "pkg-a",
+    version: "1.0.0",
+    dependencies: { "@onyx/core": "0.0.1" },
+  });
+  writeJson(join(pkgA, "node_modules", "@onyx", "core", "package.json"), {
+    name: "@onyx/core",
+    version: "0.0.1",
+  });
+  const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+  manifest.dependencies["pkg-a"] = "1.0.0";
+  writeJson(join(app, "package.json"), manifest);
+}
+
 describe("onyx check", () => {
+  test("rejects a duplicate Core after the toolchain passes, in human and JSON output", () => {
+    writeApplication(app, linkedApplication());
+    nestDuplicateCore(app);
+
+    const json = onyx(["check", "--json"]);
+    expect(json.exitCode).toBe(1);
+    const report: DiagnosticReport = JSON.parse(json.stdout);
+    expect(report.diagnostics.map((d) => [d.code, d.dependencyPaths?.map((p) => p.path)])).toEqual([
+      [
+        "ONYX2008",
+        [
+          ["fixture-application", "@onyx/core"],
+          ["fixture-application", "@onyx/compiler", "@onyx/core"],
+          ["fixture-application", "@onyx/cli", "@onyx/core"],
+          ["fixture-application", "@onyx/cli", "@onyx/compiler", "@onyx/core"],
+          ["fixture-application", "pkg-a", "@onyx/core"],
+        ],
+      ],
+    ]);
+    const human = onyx(["check"]);
+    expect(human.exitCode).toBe(1);
+    expect(human.stderr).toContain(
+      "  via fixture-application → pkg-a → @onyx/core: installed 0.0.1, required 0.0.1 at node_modules/pkg-a/node_modules/@onyx/core",
+    );
+  });
+
   test("passes with a successful exit code when all three are pinned and installed at one exact version", () => {
     writeApplication(app, linkedApplication());
     const human = onyx(["check"]);
@@ -101,7 +146,8 @@ describe("onyx check", () => {
 });
 
 describe("--json and human output", () => {
-  const failing: Record<string, (spec: ApplicationSpec) => void> = {
+  // An entry changes the spec, and may return a step that changes the written Application.
+  const failing: Record<string, (spec: ApplicationSpec) => ((app: string) => void) | undefined> = {
     "a range pin": (s) => {
       s.pins.compiler = `~${repoVersion}`;
     },
@@ -118,6 +164,11 @@ describe("--json and human output", () => {
       s.pins.compiler = null;
       s.installed.core = null;
     },
+    "a duplicate Core": () => nestDuplicateCore,
+    "contradictory transitive Core ranges": () => (dir) => {
+      const { dependencies, installed } = contradiction();
+      addPackages(dir, dependencies ?? {}, installed ?? {});
+    },
   };
 
   /** Every fact of one JSON diagnostic, as the human output must spell it. */
@@ -131,17 +182,26 @@ describe("--json and human output", () => {
         v.package,
         ...(v.installed ? [`installed ${v.installed}`] : ["not installed"]),
         ...(v.required ? [`required ${v.required}`] : []),
-        ...(v.path ? [`via ${v.path.join(" → ")}`] : []),
+      ]),
+      ...(d.dependencyPaths ?? []).flatMap((p) => [
+        p.path.join(" → "),
+        ...(p.installed ? [`installed ${p.installed}`] : ["not installed"]),
+        ...(p.required ? [`required ${p.required}`] : []),
+        ...(p.directory ? [p.directory] : []),
       ]),
       d.cause,
       d.fix,
     ];
   }
 
-  /** Runs both outputs and asserts that every JSON fact appears in its human block. */
-  function sameFacts(bin?: string): DiagnosticReport {
-    const json = onyx(["check", "--json"], bin);
-    const human = onyx(["check"], bin);
+  test.each(Object.keys(failing))("carry the same facts for %s", (name) => {
+    const spec = linkedApplication();
+    const after = failing[name]?.(spec);
+    writeApplication(app, spec);
+    after?.(app);
+
+    const json = onyx(["check", "--json"]);
+    const human = onyx(["check"]);
     expect(json.exitCode).toBe(1);
     expect(human.exitCode).toBe(1);
     const report: DiagnosticReport = JSON.parse(json.stdout);
@@ -154,38 +214,5 @@ describe("--json and human output", () => {
       expect(d.code).toMatch(/^ONYX\d{4}$/);
       for (const fact of facts(d)) expect(blocks[i]).toContain(fact);
     });
-    return report;
-  }
-
-  test.each(Object.keys(failing))("carry the same facts for %s", (name) => {
-    const spec = linkedApplication();
-    failing[name]?.(spec);
-    writeApplication(app, spec);
-    sameFacts();
-  });
-
-  test("carry the same facts for contradictory transitive Core ranges: both paths, the installed Core and both ranges", () => {
-    writeOnyxApplication(app, contradiction(repoVersion));
-    // The repository's own CLI at the pinned version checks the Application normally (ADR-0007).
-    const report = sameFacts(join(repoPackage("cli"), "src", "bin.ts"));
-    expect(report.diagnostics).toMatchObject([
-      {
-        code: "ONYX2011",
-        versions: [
-          {
-            package: "@onyx/core",
-            installed: repoVersion,
-            required: ">=1.4.0 <2.0.0",
-            path: ["fixture-application", "@acme/a", "@acme/x"],
-          },
-          {
-            package: "@onyx/core",
-            installed: repoVersion,
-            required: ">=2.0.0 <3.0.0",
-            path: ["fixture-application", "@acme/b", "@acme/y"],
-          },
-        ],
-      },
-    ]);
   });
 });

@@ -1,7 +1,8 @@
 import type { Diagnostic } from "@onyx/core";
 import { DiagnosticCode } from "./codes.ts";
 import { coreRangesCheck } from "./core-ranges.ts";
-import { type InstalledTree, walkInstalledTree } from "./installed-tree.ts";
+import { duplicateCoreCheck } from "./duplicate-core.ts";
+import { type InstalledTree, readInstalledTree } from "./installed-tree.ts";
 import { type ApplicationManifest, MANIFEST_FILE, readManifest } from "./manifest.ts";
 import { onyxDependenciesCheck } from "./onyx-dependencies.ts";
 import { toolchainCheck } from "./toolchain.ts";
@@ -18,8 +19,8 @@ export interface CheckContext {
   projectDir: string;
   manifest: ApplicationManifest;
   cli: RunningCli;
-  /** The installed dependency tree, walked once on first use and shared by every check. */
-  tree(): InstalledTree;
+  /** The installed dependency tree, read on first use and shared by every check. */
+  installedTree(): InstalledTree;
 }
 
 /** One step of `onyx check` and `onyx build`. */
@@ -36,6 +37,7 @@ export interface Check {
  */
 export const defaultChecks: readonly Check[] = [
   toolchainCheck,
+  duplicateCoreCheck,
   coreRangesCheck,
   onyxDependenciesCheck,
 ];
@@ -58,8 +60,8 @@ export function runChecks(projectDir: string, options: RunChecksOptions): Diagno
     projectDir,
     manifest,
     cli: options.cli,
-    tree: () => {
-      tree ??= walkInstalledTree(projectDir);
+    installedTree: () => {
+      tree ??= readInstalledTree(projectDir);
       return tree;
     },
   };

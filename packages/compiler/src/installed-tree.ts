@@ -1,167 +1,204 @@
 // The Application's installed dependency tree, read from node_modules as Bun laid it out.
-// Every check that judges installed packages (Core ranges, duplicate Core, evidence, upgrades)
-// walks this one tree, so they agree on which packages exist and how the Application reaches them.
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, join, relative, sep } from "node:path";
+// It is the one walker every compatibility check shares (spec #185): it works the same under
+// the hoisted and isolated linkers, because it follows Node resolution from each package's real
+// path and identifies a package by that real path, not by its install name.
+import { readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
-/** A package.json as installed. Only the fields Onyx reads are typed. */
-export interface InstalledManifest {
-  name?: unknown;
-  version?: unknown;
-  onyx?: unknown;
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-  peerDependencies?: Record<string, string>;
-  peerDependenciesMeta?: Record<string, { optional?: boolean } | undefined>;
-  optionalDependencies?: Record<string, string>;
-  [field: string]: unknown;
-}
+/** The dependency fields a package's install follows. Only the Application's own devDependencies count. */
+export type DependencyKind =
+  "dependencies" | "devDependencies" | "optionalDependencies" | "peerDependencies";
 
-/** One physical package: installed copies that share a real directory are one package. */
+const PACKAGE_KINDS = ["dependencies", "optionalDependencies", "peerDependencies"] as const;
+const ROOT_KINDS = ["dependencies", "devDependencies", "optionalDependencies"] as const;
+
+/** One physical package: one real directory, so one module instance at run time. */
 export interface InstalledPackage {
-  /** The `name` its manifest declares, which an alias doesn't change. */
+  /** The `name` in its package.json, which an alias install name doesn't change. */
   name: string;
   version: string;
-  /** The package's real directory. */
+  /** The real path of its directory. */
   dir: string;
-  /** Its package.json, relative to the Application, as diagnostics locate it. */
-  manifestFile: string;
-  manifest: InstalledManifest;
+  /** `dir` relative to the Application, or absolute when it lies outside it. */
+  relativeDir: string;
+  /** Its package.json as parsed. */
+  manifest: Record<string, unknown>;
+  /** Its declared dependencies, in manifest order, each resolved where the install put it. */
+  dependencies: DependencyEdge[];
 }
+
+/** One declared dependency of a package, and the installed package it resolves to. */
+export interface DependencyEdge {
+  from: InstalledPackage;
+  /** The install name, as declared, which differs from the target's `name` for an alias. */
+  name: string;
+  /** The declared spec, as written. */
+  spec: string;
+  kind: DependencyKind;
+  /** An optional dependency or an optional peer, which may be absent. */
+  optional: boolean;
+  /** Undefined when the dependency is not installed where the package can resolve it. */
+  target: InstalledPackage | undefined;
+}
+
+/** The edges from the Application to a package, in order. */
+export type DependencyPath = readonly DependencyEdge[];
 
 export interface InstalledTree {
-  application: InstalledPackage;
-  /** Every package the Application reaches through declared dependencies, in breadth-first order. */
-  packages: InstalledPackage[];
-  /** The package `from` resolves for the dependency `name`, if one is installed. */
-  dependency(from: InstalledPackage, name: string): InstalledPackage | undefined;
-  /** The shortest dependency path from the Application, as the names each step declares. */
-  pathTo(pkg: InstalledPackage): string[];
-  /** Every dependency path from the Application that reaches `pkg`, shortest first. */
-  pathsTo(pkg: InstalledPackage): string[][];
+  /** The Application itself. */
+  root: InstalledPackage;
+  /** Every package reachable from the Application, once each, in breadth-first order. */
+  packages: readonly InstalledPackage[];
+  /** Every physical copy of the package called `name`, aliases included. */
+  named(name: string): InstalledPackage[];
+  /**
+   * The simple paths from the Application to `target`, shortest first, at most `limit` of them.
+   * A large tree can reach a package along very many paths, so ask for one more than you show.
+   */
+  pathsTo(target: InstalledPackage, limit?: number): DependencyPath[];
 }
 
-/** The dependency fields an install follows from an installed package. devDependencies never install. */
-export const INSTALLED_DEPENDENCY_FIELDS = [
-  "dependencies",
-  "optionalDependencies",
-  "peerDependencies",
-] as const;
+/** Reads the tree installed in `projectDir`, or throws if its package.json can't be read. */
+export function readInstalledTree(projectDir: string): InstalledTree {
+  const rootDir = realpathSync(projectDir);
+  const byDir = new Map<string, InstalledPackage>();
+  const load = (dir: string): InstalledPackage | undefined => {
+    const known = byDir.get(dir);
+    if (known) return known;
+    const manifest = readJson(join(dir, "package.json"));
+    if (!manifest) return undefined;
+    const pkg: InstalledPackage = {
+      name: typeof manifest.name === "string" ? manifest.name : basename(dir),
+      version: typeof manifest.version === "string" ? manifest.version : "",
+      dir,
+      relativeDir: relativeTo(rootDir, dir),
+      manifest,
+      dependencies: [],
+    };
+    byDir.set(dir, pkg);
+    return pkg;
+  };
 
-/** The Application's own devDependencies install too, such as the compiler and the CLI. */
-const APPLICATION_DEPENDENCY_FIELDS = [...INSTALLED_DEPENDENCY_FIELDS, "devDependencies"] as const;
-
-interface Edge {
-  /** The name the parent declares, which is the install name for an alias. */
-  name: string;
-  to: InstalledPackage;
-}
-
-/**
- * Walks the tree installed in `<projectDir>/node_modules`, under the hoisted or the isolated linker.
- * Each declared dependency resolves as Node resolution would from the package's real directory,
- * except through Bun's hidden fallback `node_modules/.bun/node_modules`, which would let a package
- * reach what it never declared. A dependency that resolves to nothing is absent, not an error.
- */
-export function walkInstalledTree(projectDir: string): InstalledTree {
-  const application = readPackage(projectDir, projectDir);
-  if (!application) throw new Error(`${projectDir} has no readable package.json`);
-  const byDir = new Map<string, InstalledPackage>([[application.dir, application]]);
-  const edges = new Map<InstalledPackage, Edge[]>();
-  const firstPath = new Map<InstalledPackage, string[]>([[application, [application.name]]]);
+  const root = load(rootDir);
+  if (!root) throw new Error(`${join(projectDir, "package.json")} cannot be read`);
   const packages: InstalledPackage[] = [];
-
-  const queue = [application];
-  for (let next = queue.shift(); next; next = queue.shift()) {
-    const from = next;
-    const fields =
-      from === application ? APPLICATION_DEPENDENCY_FIELDS : INSTALLED_DEPENDENCY_FIELDS;
-    const out: Edge[] = [];
-    for (const name of declaredNames(from.manifest, fields)) {
-      const dir = resolvePackageDir(from.dir, name);
-      if (!dir) continue;
-      let to = byDir.get(dir);
-      if (!to) {
-        to = readPackage(projectDir, dir);
-        if (!to) continue;
-        byDir.set(dir, to);
-        packages.push(to);
-        queue.push(to);
-        firstPath.set(to, [...(firstPath.get(from) ?? []), name]);
+  const queue: InstalledPackage[] = [root];
+  const seen = new Set<InstalledPackage>([root]);
+  while (queue.length > 0) {
+    const pkg = queue.shift() as InstalledPackage;
+    if (pkg !== root) packages.push(pkg);
+    for (const { name, spec, kind, optional } of declared(pkg, pkg === root)) {
+      const found = resolvePackageDir(pkg.dir, name);
+      const target = found === undefined ? undefined : load(found);
+      pkg.dependencies.push({ from: pkg, name, spec, kind, optional, target });
+      if (target && !seen.has(target)) {
+        seen.add(target);
+        queue.push(target);
       }
-      out.push({ name, to });
     }
-    edges.set(from, out);
+  }
+
+  const dependents = new Map<InstalledPackage, DependencyEdge[]>();
+  for (const pkg of [root, ...packages]) {
+    for (const edge of pkg.dependencies) {
+      if (!edge.target) continue;
+      dependents.set(edge.target, [...(dependents.get(edge.target) ?? []), edge]);
+    }
   }
 
   return {
-    application,
+    root,
     packages,
-    dependency(from, name) {
-      return edges.get(from)?.find((e) => e.name === name)?.to;
-    },
-    pathTo(pkg) {
-      return firstPath.get(pkg) ?? [];
-    },
-    pathsTo(pkg) {
-      const found: string[][] = [];
-      const visit = (at: InstalledPackage, path: string[], seen: Set<InstalledPackage>) => {
-        for (const edge of edges.get(at) ?? []) {
-          if (seen.has(edge.to)) continue;
-          const extended = [...path, edge.name];
-          if (edge.to === pkg) found.push(extended);
-          else visit(edge.to, extended, new Set(seen).add(edge.to));
+    named: (name) => packages.filter((p) => p.name === name),
+    pathsTo(target, limit = Number.POSITIVE_INFINITY) {
+      const found: DependencyEdge[][] = [];
+      // Walk back from the target, so only its ancestors are visited.
+      const walk = (pkg: InstalledPackage, suffix: DependencyEdge[], on: Set<InstalledPackage>) => {
+        if (pkg === root) {
+          found.push(suffix);
+          return;
+        }
+        for (const edge of dependents.get(pkg) ?? []) {
+          if (found.length >= limit) return;
+          if (on.has(edge.from)) continue;
+          on.add(edge.from);
+          walk(edge.from, [edge, ...suffix], on);
+          on.delete(edge.from);
         }
       };
-      visit(application, [application.name], new Set([application]));
+      walk(target, [], new Set([target]));
       return found.sort((a, b) => a.length - b.length);
     },
   };
 }
 
-function declaredNames(manifest: InstalledManifest, fields: readonly string[]): string[] {
-  const names = new Set<string>();
-  for (const field of fields) {
-    const section = manifest[field];
-    if (section && typeof section === "object")
-      for (const name of Object.keys(section)) names.add(name);
-  }
-  return [...names];
+/** A path as names from the Application, with an alias shown as `alias (name)`. */
+export function pathLabels(path: DependencyPath): string[] {
+  const [first] = path;
+  if (!first) return [];
+  return [
+    first.from.name,
+    ...path.map((e) =>
+      e.target && e.target.name !== e.name ? `${e.name} (${e.target.name})` : e.name,
+    ),
+  ];
 }
 
-/** Node resolution of `name` from `fromDir`, skipping Bun's hidden fallback. Returns a real path. */
+function declared(pkg: InstalledPackage, isRoot: boolean) {
+  const meta = record(pkg.manifest.peerDependenciesMeta);
+  const seen = new Set<string>();
+  const edges: { name: string; spec: string; kind: DependencyKind; optional: boolean }[] = [];
+  for (const kind of isRoot ? ROOT_KINDS : PACKAGE_KINDS) {
+    for (const [name, spec] of Object.entries(record(pkg.manifest[kind]))) {
+      // A package may list one dependency in several fields; the first one decides.
+      if (typeof spec !== "string" || seen.has(name)) continue;
+      seen.add(name);
+      const optional =
+        kind === "optionalDependencies" ||
+        (kind === "peerDependencies" && record(meta[name]).optional === true);
+      edges.push({ name, spec, kind, optional });
+    }
+  }
+  return edges;
+}
+
+/**
+ * Node resolution of a package directory: `node_modules/<name>` in `fromDir` and each ancestor.
+ * It skips Bun's hidden fallback, `node_modules/.bun/node_modules`, which links whatever was
+ * hoisted, so a package there is not one the dependent's install provides.
+ */
 function resolvePackageDir(fromDir: string, name: string): string | undefined {
   for (let dir = fromDir; ; dir = dirname(dir)) {
-    if (basename(dir) !== "node_modules" && !isHiddenFallback(dir)) {
-      const candidate = join(dir, "node_modules", name);
-      if (existsSync(join(candidate, "package.json"))) return realpathSync(candidate);
+    const isFallback = basename(dir) === ".bun" && basename(dirname(dir)) === "node_modules";
+    if (basename(dir) !== "node_modules" && !isFallback) {
+      try {
+        return realpathSync(join(dir, "node_modules", name));
+      } catch {
+        // Not installed here; look further up.
+      }
     }
     if (dirname(dir) === dir) return undefined;
   }
 }
 
-/** `node_modules/.bun`, whose own `node_modules` holds the hoisted fallback symlinks. */
-function isHiddenFallback(dir: string): boolean {
-  return basename(dir) === ".bun" && basename(dirname(dir)) === "node_modules";
+function relativeTo(rootDir: string, dir: string): string {
+  const rel = relative(rootDir, dir);
+  if (rel === "") return ".";
+  if (rel.startsWith("..") || isAbsolute(rel)) return dir;
+  return rel.split(sep).join("/");
 }
 
-function readPackage(projectDir: string, dir: string): InstalledPackage | undefined {
-  const file = join(dir, "package.json");
-  let manifest: InstalledManifest;
+function readJson(path: string): Record<string, unknown> | undefined {
   try {
-    manifest = JSON.parse(readFileSync(file, "utf8"));
+    const value = JSON.parse(readFileSync(path, "utf8"));
+    return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
   } catch {
     return undefined;
   }
-  if (!manifest || typeof manifest !== "object") return undefined;
-  const real = realpathSync(dir);
-  return {
-    name: typeof manifest.name === "string" ? manifest.name : basename(real),
-    version: typeof manifest.version === "string" ? manifest.version : "0.0.0",
-    dir: real,
-    manifestFile: relative(realpathSync(projectDir), join(real, "package.json"))
-      .split(sep)
-      .join("/"),
-    manifest,
-  };
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
 }

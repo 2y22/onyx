@@ -18,18 +18,20 @@ export const DiagnosticCode = {
   NotInstalled: "ONYX2006",
   /** A CLI from outside the project, at a version other than the project's pin, refuses to check. */
   ForeignCli: "ONYX2007",
+  /** More than one physical copy of Core is installed, even at one version. */
+  DuplicateCore: "ONYX2008",
   /** An Onyx package depends on Core but declares no Core range in its peerDependencies. */
-  MissingCoreRange: "ONYX2008",
+  MissingCoreRange: "ONYX2009",
   /** An Onyx package's Core range is not a semver range with an upper bound. */
-  UnboundedCoreRange: "ONYX2009",
+  UnboundedCoreRange: "ONYX2010",
   /** The installed Core is outside an Onyx package's Core range. */
-  CoreOutOfRange: "ONYX2010",
+  CoreOutOfRange: "ONYX2011",
   /** Two Onyx packages declare Core ranges that don't overlap, so no one Core satisfies both. */
-  CoreRangeConflict: "ONYX2011",
+  CoreRangeConflict: "ONYX2012",
   /** An Onyx package's required dependency is not installed. */
-  MissingRequiredDependency: "ONYX2012",
+  MissingRequiredDependency: "ONYX2013",
   /** An installed Onyx dependency is outside the range the depending Onyx package declares. */
-  DependencyOutOfRange: "ONYX2013",
+  DependencyOutOfRange: "ONYX2014",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

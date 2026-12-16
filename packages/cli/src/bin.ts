@@ -9,10 +9,12 @@ import {
 } from "@onyx/compiler";
 import { diagnosticReport, renderDiagnostics } from "@onyx/core";
 import manifest from "../package.json" with { type: "json" };
+import { scaffold } from "./starter.ts";
 
 const USAGE = `onyx ${manifest.version}
 Usage:
   onyx check [--json]   Validate the Application in the current directory.
+  onyx new <directory> [--release <version>] [--prerelease <package>] [--json]
   onyx --version`;
 
 /** The running CLI, so the toolchain check can tell the project's own CLI from a foreign one. */
@@ -63,6 +65,9 @@ async function check(options: string[]): Promise<number> {
 const [command, ...rest] = process.argv.slice(2);
 if (command === "--version" || command === "-v") {
   console.log(manifest.version);
+} else if (command === "new") {
+  process.exitCode = await scaffold(rest);
+  if (process.exitCode === 2) console.error(USAGE);
 } else if (command === "check") {
   process.exitCode = await check(rest);
 } else {

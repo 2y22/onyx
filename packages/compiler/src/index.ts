@@ -12,6 +12,7 @@ export {
   runChecks,
 } from "./check.ts";
 export { DiagnosticCode } from "./codes.ts";
+export { duplicateCoreCheck } from "./duplicate-core.ts";
 export {
   type DependencyEdge,
   type DependencyKind,

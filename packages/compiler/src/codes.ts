@@ -18,6 +18,8 @@ export const DiagnosticCode = {
   NotInstalled: "ONYX2006",
   /** A CLI from outside the project, at a version other than the project's pin, refuses to check. */
   ForeignCli: "ONYX2007",
+  /** More than one physical copy of Core is installed, even at one version. */
+  DuplicateCore: "ONYX2008",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

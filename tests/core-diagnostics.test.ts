@@ -44,3 +44,37 @@ test("Core wraps diagnostics in a versioned machine-readable report", () => {
   expect(JSON.parse(JSON.stringify(report))).toEqual(report);
   expect(diagnosticReport("check", []).ok).toBe(true);
 });
+
+test("Core renders every dependency path of a diagnostic with its version and location", () => {
+  const duplicate: Diagnostic = {
+    code: "ONYX9999",
+    severity: "error",
+    title: "Two copies",
+    dependencyPaths: [
+      {
+        path: ["fixture-application", "@onyx/core"],
+        installed: "2.0.0",
+        directory: "node_modules/@onyx/core",
+      },
+      {
+        path: ["fixture-application", "pkg-a", "@onyx/core"],
+        installed: "1.5.0",
+        required: "1.5.0",
+        directory: "node_modules/pkg-a/node_modules/@onyx/core",
+      },
+    ],
+    cause: "Because.",
+    fix: "Do this.",
+  };
+  expect(renderDiagnostics([duplicate])).toBe(
+    [
+      "error ONYX9999 · Two copies",
+      "  via fixture-application → @onyx/core: installed 2.0.0 at node_modules/@onyx/core",
+      "  via fixture-application → pkg-a → @onyx/core: installed 1.5.0, required 1.5.0 at node_modules/pkg-a/node_modules/@onyx/core",
+      "  cause: Because.",
+      "  fix: Do this.",
+      "",
+    ].join("\n"),
+  );
+  expect(diagnosticReport("check", [duplicate]).diagnostics[0]).toEqual(duplicate);
+});

@@ -7,9 +7,9 @@ import {
   pathLabels,
 } from "./installed-tree.ts";
 import { locateEntry, type ManifestEntry } from "./manifest.ts";
-import { TOOLCHAIN } from "./toolchain.ts";
+import { CLI, COMPILER, CORE, TOOLCHAIN } from "./toolchain.ts";
 
-export const CORE = "@onyx/core";
+export { CLI, COMPILER, CORE };
 
 /** Core and the tools the toolchain check pins exactly; they declare no Core range. */
 const TOOLCHAIN_NAMES = new Set<string>(TOOLCHAIN.map((t) => t.name));

@@ -8,7 +8,7 @@ import {
   pathLabels,
 } from "./installed-tree.ts";
 
-const CORE = "@onyx/core";
+import { CORE } from "./toolchain.ts";
 /** The most dependency paths listed per copy; a large tree can reach one along very many. */
 const MAX_PATHS_PER_COPY = 20;
 

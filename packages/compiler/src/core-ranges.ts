@@ -136,9 +136,40 @@ function invalidConsent(projectDir: string, tree: InstalledTree): Diagnostic {
   };
 }
 
-/** Whether one Core could satisfy both bounded Core ranges, under the Application's Prerelease Consent. */
 export function coreRangesOverlap(tree: InstalledTree, a: string, b: string): boolean {
   return semver.intersects(a, b, { includePrerelease: consentsTo(tree, CORE) });
+}
+
+export function conflictingCoreRanges(
+  tree: InstalledTree,
+  packages: InstalledPackage[],
+): Set<InstalledPackage> {
+  const bounded = packages.flatMap((pkg) => {
+    const range = coreRange(pkg);
+    return range !== undefined && isBounded(range) ? [{ pkg, range }] : [];
+  });
+  const conflicting = new Set<InstalledPackage>();
+  for (const [i, a] of bounded.entries()) {
+    for (const b of bounded.slice(i + 1)) {
+      if (!coreRangesOverlap(tree, a.range, b.range)) conflicting.add(a.pkg).add(b.pkg);
+    }
+  }
+  return conflicting;
+}
+
+export function coreRangeIssue(
+  tree: InstalledTree,
+  pkg: InstalledPackage,
+  pkgCore: InstalledPackage | undefined,
+  conflicting: ReadonlySet<InstalledPackage>,
+): string | undefined {
+  const range = coreRange(pkg);
+  if (range === undefined) return DiagnosticCode.MissingCoreRange;
+  if (!isBounded(range)) return DiagnosticCode.UnboundedCoreRange;
+  if (conflicting.has(pkg)) return DiagnosticCode.CoreRangeConflict;
+  if (pkgCore && !satisfies(tree, CORE, pkgCore.version, range))
+    return DiagnosticCode.CoreOutOfRange;
+  return undefined;
 }
 
 /** A range is bounded when it is valid semver and every alternative has an upper bound. */

@@ -5,10 +5,19 @@
 // duplicate Core failure stops the run first, so no verdict is given then.
 import semver from "semver";
 import { DiagnosticCode } from "./codes.ts";
-import { coreRangesOverlap, isBounded } from "./core-ranges.ts";
+import { conflictingCoreRanges, coreRangeIssue } from "./core-ranges.ts";
 import type { Evidence, EvidenceSource, LocatedRecord } from "./evidence.ts";
 import type { InstalledPackage, InstalledTree } from "./installed-tree.ts";
-import { CORE, coreEdge, coreRange, onyxPackages, pathTo, satisfies } from "./onyx-packages.ts";
+import {
+  CLI,
+  COMPILER,
+  CORE,
+  coreEdge,
+  coreRange,
+  onyxPackages,
+  pathTo,
+  satisfies,
+} from "./onyx-packages.ts";
 
 export type Verdict = "tested" | "untested" | "conflict";
 
@@ -65,8 +74,8 @@ export function compatibilityVerdicts(
   narrowed?: ReadonlyMap<InstalledPackage, unknown>,
 ): Compatibility {
   const [core] = tree.named(CORE);
-  const [compiler] = tree.named("@onyx/compiler");
-  const [cli] = tree.named("@onyx/cli");
+  const [compiler] = tree.named(COMPILER);
+  const [cli] = tree.named(CLI);
   const toolchain = { core: core?.version, compiler: compiler?.version, cli: cli?.version };
   const packages = onyxPackages(tree);
   const snapshot = evidence.snapshot;
@@ -102,11 +111,8 @@ export function compatibilityVerdicts(
     const pkgCore = edge.target ?? core;
     const range = coreRange(pkg);
     const coreCodes: string[] = [];
-    if (range === undefined) coreCodes.push(DiagnosticCode.MissingCoreRange);
-    else if (!isBounded(range)) coreCodes.push(DiagnosticCode.UnboundedCoreRange);
-    else if (conflicting.has(pkg)) coreCodes.push(DiagnosticCode.CoreRangeConflict);
-    else if (pkgCore && !satisfies(tree, CORE, pkgCore.version, range))
-      coreCodes.push(DiagnosticCode.CoreOutOfRange);
+    const issue = coreRangeIssue(tree, pkg, pkgCore, conflicting);
+    if (issue) coreCodes.push(issue);
     if (narrowed?.has(pkg)) coreCodes.push(DiagnosticCode.NarrowedCoreRange);
     relationships.push(
       relationship(pkg, CORE, pkgCore?.version, range, path, coreCodes, combination),
@@ -238,24 +244,6 @@ function sameDependencies(a: Record<string, string>, b: Record<string, string>):
 
 function cite(record: LocatedRecord): EvidenceCitation {
   return { source: record.source, run: record.run, file: record.file };
-}
-
-/** Onyx Packages whose bounded Core ranges don't overlap another's, as the Core ranges check reports them. */
-function conflictingCoreRanges(
-  tree: InstalledTree,
-  packages: InstalledPackage[],
-): Set<InstalledPackage> {
-  const bounded = packages.flatMap((pkg) => {
-    const range = coreRange(pkg);
-    return range !== undefined && isBounded(range) ? [{ pkg, range }] : [];
-  });
-  const conflicting = new Set<InstalledPackage>();
-  for (const [i, a] of bounded.entries()) {
-    for (const b of bounded.slice(i + 1)) {
-      if (!coreRangesOverlap(tree, a.range, b.range)) conflicting.add(a.pkg).add(b.pkg);
-    }
-  }
-  return conflicting;
 }
 
 const SOURCE_LABEL: Record<EvidenceSource, string> = {

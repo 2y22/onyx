@@ -6,14 +6,16 @@ import type { Check, CheckContext, ChoiceContext } from "./check.ts";
 import { DiagnosticCode } from "./codes.ts";
 import type { DependencyPin } from "./manifest.ts";
 
-/** Core, the compiler and the CLI, which an Application pins to one exact version. */
+export const CORE = "@onyx/core";
+export const COMPILER = "@onyx/compiler";
+export const CLI = "@onyx/cli";
+
 export const TOOLCHAIN = [
-  { name: "@onyx/core", kind: "dependencies" },
-  { name: "@onyx/compiler", kind: "devDependencies" },
-  { name: "@onyx/cli", kind: "devDependencies" },
+  { name: CORE, kind: "dependencies" },
+  { name: COMPILER, kind: "devDependencies" },
+  { name: CLI, kind: "devDependencies" },
 ] as const;
 
-const CLI = "@onyx/cli";
 const LOCAL_CLI_COMMAND = "bunx onyx check";
 
 interface Tool {

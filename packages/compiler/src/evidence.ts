@@ -5,6 +5,7 @@ import { join } from "node:path";
 import semver from "semver";
 import type { InstalledPackage, InstalledTree } from "./installed-tree.ts";
 import type { ReleaseSource } from "./registry.ts";
+import { COMPILER } from "./toolchain.ts";
 
 /** The file an evidence source ships at its package root. */
 export const EVIDENCE_FILE = "onyx-evidence.json";
@@ -119,8 +120,8 @@ export function parseEvidence(value: unknown):
  */
 export function readEvidence(tree: InstalledTree, onyxPackages: InstalledPackage[]): Evidence {
   const evidence: Evidence = { records: [], problems: [] };
-  const compiler = tree.root.dependencies.find((edge) => edge.name === "@onyx/compiler")?.target;
-  if (compiler?.name === "@onyx/compiler") read(compiler, true, evidence);
+  const compiler = tree.root.dependencies.find((edge) => edge.name === COMPILER)?.target;
+  if (compiler?.name === COMPILER) read(compiler, true, evidence);
   for (const pkg of onyxPackages) read(pkg, false, evidence);
   return evidence;
 }
@@ -237,7 +238,7 @@ export async function releaseSnapshot(
   source: ReleaseSource,
   version: string,
 ): Promise<EcosystemSnapshot | undefined> {
-  const releases = await source.releases("@onyx/compiler");
+  const releases = await source.releases(COMPILER);
   const onyx = releases.find((r) => r.version === version)?.manifest.onyx;
   if (!isObject(onyx)) return;
   const snapshot = onyx.snapshot;

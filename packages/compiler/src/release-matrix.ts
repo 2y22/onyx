@@ -20,13 +20,11 @@ import {
   type EvidenceSource,
   isSnapshot,
 } from "./evidence.ts";
-import { readPackageTree } from "./installed-tree.ts";
+import { type InstalledPackage, readPackageTree } from "./installed-tree.ts";
 import { dependencyDiagnostics } from "./onyx-dependencies.ts";
-import { CORE, satisfiesWithConsent } from "./onyx-packages.ts";
+import { CLI, COMPILER, CORE, coreEdge, satisfiesWithConsent } from "./onyx-packages.ts";
 import type { ReleaseSource } from "./registry.ts";
 
-const COMPILER = "@onyx/compiler";
-const CLI = "@onyx/cli";
 export interface Combination {
   core: string;
   compiler: string;
@@ -221,7 +219,7 @@ async function runCombination(
     if (install.exitCode !== 0) return notRun(`bun install failed: ${install.output.trim()}`);
     const test = await spawn([process.execPath, "run", "test"], work, options.env);
     const outcome = test.exitCode === 0 ? "passed" : "failed";
-    const dependencies = installedOnyxDependencies(work, manifest);
+    const dependencies = installedOnyxDependencies(tree.root);
     return {
       result: { ...combination, status: outcome },
       record: {
@@ -256,27 +254,11 @@ function pinned(manifest: Manifest, combination: Combination): Manifest {
     overrides: { ...manifest.overrides, ...pins },
   };
 }
-function installedOnyxDependencies(work: string, manifest: Manifest): Record<string, string> {
-  const declared = new Set([
-    ...Object.keys(manifest.dependencies ?? {}),
-    ...Object.keys(manifest.optionalDependencies ?? {}),
-    ...Object.keys(manifest.peerDependencies ?? {}),
-  ]);
+function installedOnyxDependencies(pkg: InstalledPackage): Record<string, string> {
   const installed: Record<string, string> = {};
-  for (const name of declared) {
+  for (const { name, target } of pkg.dependencies) {
     if (name === CORE || name === COMPILER || name === CLI) continue;
-    let dependency: Manifest;
-    try {
-      dependency = readManifest(join(work, "node_modules", name));
-    } catch {
-      continue;
-    }
-    const declaresCore = [
-      dependency.dependencies,
-      dependency.optionalDependencies,
-      dependency.peerDependencies,
-    ].some((field) => field && CORE in field);
-    if (declaresCore) installed[name] = dependency.version;
+    if (target && coreEdge(target)) installed[name] = target.version;
   }
   return installed;
 }

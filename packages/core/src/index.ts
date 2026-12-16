@@ -9,8 +9,11 @@ export {
   type Diagnostic,
   type DiagnosticReport,
   diagnosticReport,
+  type PackageChange,
   renderDiagnostics,
   type Severity,
   type SourceLocation,
+  type UpgradeChoice,
+  type UpgradeChoices,
   type VersionFact,
 } from "./diagnostics.ts";

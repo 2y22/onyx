@@ -6,6 +6,9 @@ export const version: string = manifest.version;
 export {
   type Check,
   type CheckContext,
+  type CheckWithChoicesOptions,
+  type ChoiceContext,
+  checkWithChoices,
   defaultChecks,
   type RunChecksOptions,
   type RunningCli,
@@ -37,3 +40,4 @@ export {
   registryReleases,
 } from "./registry.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";
+export { type Planner, planner } from "./upgrade-choices.ts";

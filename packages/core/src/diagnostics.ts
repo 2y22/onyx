@@ -33,6 +33,22 @@ export interface DependencyPathFact {
 
 export type Severity = "error" | "warning";
 
+export interface PackageChange {
+  package: string;
+  from?: string;
+  to?: string;
+}
+
+export interface UpgradeChoice {
+  kind: "individual" | "coordinated" | "replace";
+  older: boolean;
+  title: string;
+  changes: PackageChange[];
+}
+
+export type UpgradeChoices =
+  { status: "computed"; choices: UpgradeChoice[] } | { status: "unavailable"; reason: string };
+
 export interface Diagnostic {
   /** Stable code, `ONYX` and four digits. Never reused for a different problem. */
   code: string;
@@ -50,6 +66,7 @@ export interface Diagnostic {
   cause: string;
   /** A concrete change that resolves the problem. */
   fix: string;
+  choices?: UpgradeChoices;
 }
 
 /** Bumped only when a change to this shape could break a consumer of the JSON. */

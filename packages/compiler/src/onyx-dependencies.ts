@@ -1,8 +1,17 @@
 import type { Diagnostic } from "@onyx/core";
 import semver from "semver";
-import type { Check } from "./check.ts";
+import type { Check, ChoiceContext } from "./check.ts";
 import { DiagnosticCode } from "./codes.ts";
-import { CORE, coreEdge, entryOf, onyxPackages, pathTo, satisfies } from "./onyx-packages.ts";
+import {
+  CORE,
+  coreEdge,
+  edgeAt,
+  entryOf,
+  onyxPackages,
+  pathTo,
+  satisfies,
+} from "./onyx-packages.ts";
+import type { Release } from "./registry.ts";
 
 /**
  * Validates the dependencies each Onyx package declares (ADR-0009). A required dependency
@@ -15,6 +24,7 @@ import { CORE, coreEdge, entryOf, onyxPackages, pathTo, satisfies } from "./onyx
 export const onyxDependenciesCheck: Check = {
   name: "Onyx dependencies",
   prerequisite: false,
+  choices: requirementChoices,
   run(context) {
     const tree = context.installedTree();
     const diagnostics: Diagnostic[] = [];
@@ -54,3 +64,20 @@ export const onyxDependenciesCheck: Check = {
     return diagnostics;
   },
 };
+
+async function requirementChoices(diagnostic: Diagnostic, context: ChoiceContext) {
+  const missing = diagnostic.code === DiagnosticCode.MissingRequiredDependency;
+  if (!missing && diagnostic.code !== DiagnosticCode.DependencyOutOfRange) return undefined;
+  const tree = context.installedTree();
+  const required = edgeAt(tree, diagnostic.path ?? []);
+  if (!required) return undefined;
+  const planner = context.planner();
+  const name = required.target?.name ?? required.name;
+  const inRange = (release: Release) => satisfies(tree, name, release.version, required.spec);
+  const owner = planner.ownerOf(required.from);
+  const direct = tree.root.dependencies.find((e) => e.target && e.target === required.target);
+  const moves = missing
+    ? [{ edge: required, accept: inRange }]
+    : [...(direct ? [{ edge: direct, accept: inRange }] : []), ...(owner ? [{ edge: owner }] : [])];
+  return planner.choose(moves, { coreOnly: false, otherwise: owner ? [owner] : [] });
+}

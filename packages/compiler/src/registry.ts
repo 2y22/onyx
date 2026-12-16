@@ -1,35 +1,24 @@
-// Release metadata from the package registry the Application is configured to install from:
-// every published version of a package, whether it is a prerelease, and the ranges it declares.
-// Upgrade choices (#259), the release matrix, `onyx upgrade` and starter templates read releases
-// through a `ReleaseSource`, so a verdict never needs the network and tests use a fixture registry.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import semver from "semver";
 
-/** One published release of a package, as its registry describes it. */
 export interface Release {
   name: string;
   version: string;
   prerelease: boolean;
-  /** The Core Range it declares: its peer dependency on Core (ADR-0009). */
   coreRange: string | undefined;
   dependencies: Readonly<Record<string, string>>;
   optionalDependencies: Readonly<Record<string, string>>;
   peerDependencies: Readonly<Record<string, string>>;
   peerDependenciesMeta: Readonly<Record<string, { optional?: boolean }>>;
-  /** The registry's deprecation message, if the release is deprecated. */
   deprecated: string | undefined;
-  /** The release's manifest as published, for fields this model doesn't name. */
   manifest: Readonly<Record<string, unknown>>;
 }
 
-/** Where releases come from. Each source reads a package at most once. */
 export interface ReleaseSource {
-  /** Every published release of `name`, oldest first; none when the registry doesn't publish it. */
   releases(name: string): Promise<readonly Release[]>;
 }
 
-/** The registry could not be read, so nothing can be said about published releases. */
 export class RegistryUnavailable extends Error {
   constructor(
     readonly url: string,
@@ -41,34 +30,25 @@ export class RegistryUnavailable extends Error {
 }
 
 export interface RegistryEndpoint {
-  /** Always ends in a slash. */
   url: string;
   token?: string;
 }
 
-/** The registries Bun installs the Application from. */
 export interface RegistryConfig {
   default: RegistryEndpoint;
-  /** By scope, such as `@acme`. A scoped package is read from its scope's registry. */
   scopes?: Record<string, RegistryEndpoint>;
 }
 
 export const PUBLIC_REGISTRY = "https://registry.npmjs.org/";
 const CORE = "@onyx/core";
 
-/**
- * Reads the registry configuration as Bun resolves it for an install in `projectDir`. The
- * default registry is, from strongest: `BUN_CONFIG_REGISTRY`, `NPM_CONFIG_REGISTRY`,
- * `npm_config_registry`, the project's bunfig.toml, the user's bunfig.toml, the project's
- * .npmrc, the user's .npmrc, then the public npm registry. A scope's registry beats the default.
- */
 export function readRegistryConfig(
   projectDir: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): RegistryConfig {
   const home = env.HOME;
   const xdg = env.XDG_CONFIG_HOME;
-  // Weakest first, so a stronger source overwrites.
+  // Bun reads .npmrc, then bunfig.toml, then the environment, each overriding the last.
   const layers: Layer[] = [
     ...(home ? [npmrc(join(home, ".npmrc"), env)] : []),
     npmrc(join(projectDir, ".npmrc"), env),
@@ -87,7 +67,6 @@ export function readRegistryConfig(
   if (fromEnv) defaultEndpoint = { url: withSlash(fromEnv) };
   if (env.BUN_CONFIG_TOKEN) defaultEndpoint = { ...defaultEndpoint, token: env.BUN_CONFIG_TOKEN };
 
-  // An .npmrc `//host/path/:_authToken` applies to every registry under that path.
   const authorize = (endpoint: RegistryEndpoint): RegistryEndpoint => {
     if (endpoint.token) return endpoint;
     const bare = endpoint.url.replace(/^https?:/, "");
@@ -104,11 +83,9 @@ export function readRegistryConfig(
 }
 
 export interface RegistryOptions {
-  /** How long one request may take before the registry counts as unreachable. */
   timeoutMs?: number;
 }
 
-/** Reads releases over the npm registry protocol, once per package. */
 export function registryReleases(
   config: RegistryConfig,
   options: RegistryOptions = {},
@@ -188,7 +165,6 @@ function endpointFor(config: RegistryConfig, name: string): RegistryEndpoint {
 interface Layer {
   default?: RegistryEndpoint;
   scopes: Record<string, RegistryEndpoint>;
-  /** .npmrc auth tokens by `//host/path/` prefix. */
   tokens: Record<string, string>;
 }
 
@@ -244,7 +220,6 @@ function npmrc(path: string, env: Readonly<Record<string, string | undefined>>):
   return layer;
 }
 
-/** Expands `$NAME` and `${NAME}` from the environment, as Bun does in bunfig and .npmrc. */
 function expand(value: string, env: Readonly<Record<string, string | undefined>>): string {
   return value.replace(/\$\{(\w+)\}|\$(\w+)/g, (_, braced, bare) => env[braced ?? bare] ?? "");
 }

@@ -1,9 +1,3 @@
-// Preloaded before every test file (bunfig.toml [test] preload): no test contacts the public
-// registry. Every process a test spawns gets a registry on a closed loopback port unless the test
-// names one itself, so an unplanned install or registry read fails fast instead of going online.
-// A test that needs published releases starts the local fixture registry
-// (tests/fixture-registry.ts) and passes its URL. In this process, fetch refuses every host but
-// loopback.
 const CLOSED = "http://127.0.0.1:9/";
 const REGISTRY_ENV = {
   BUN_CONFIG_REGISTRY: CLOSED,

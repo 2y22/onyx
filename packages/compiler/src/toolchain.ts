@@ -1,8 +1,8 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import type { Diagnostic, VersionFact } from "@onyx/core";
+import type { Diagnostic, UpgradeChoice, VersionFact } from "@onyx/core";
 import semver from "semver";
-import type { Check, CheckContext } from "./check.ts";
+import type { Check, CheckContext, ChoiceContext } from "./check.ts";
 import { DiagnosticCode } from "./codes.ts";
 import type { DependencyPin } from "./manifest.ts";
 
@@ -33,23 +33,66 @@ interface Tool {
 export const toolchainCheck: Check = {
   name: "toolchain",
   prerequisite: true,
+  choices: lockstepChoices,
   run(context) {
-    const tools: Tool[] = TOOLCHAIN.map(({ name, kind }) => {
-      const pin = context.manifest.dependency(name);
-      return {
-        name,
-        kind,
-        pin,
-        exact: pin && isExact(pin.spec) ? pin.spec : undefined,
-        installed: installedVersion(context.projectDir, name),
-      };
-    });
+    const tools = toolsOf(context);
     const foreign = foreignCli(context, tools);
     // A foreign CLI at another version would judge the project by rules it doesn't pin.
     if (foreign) return [foreign];
     return [...pinProblems(context, tools), ...installProblems(context, tools)];
   },
 };
+
+const MISMATCHES: readonly string[] = [
+  DiagnosticCode.InexactPin,
+  DiagnosticCode.PinsDisagree,
+  DiagnosticCode.StaleTools,
+  DiagnosticCode.InstallDiffersFromPin,
+];
+
+async function lockstepChoices(
+  diagnostic: Diagnostic,
+  context: ChoiceContext,
+): Promise<UpgradeChoice[] | undefined> {
+  if (!MISMATCHES.includes(diagnostic.code)) return undefined;
+  const tools = toolsOf(context);
+  const planner = context.planner();
+  const published = await planner.toolchainVersions();
+  const core = tools[0] as Tool;
+  const reference = core.exact ?? core.installed;
+  const candidates = new Set(
+    [published.at(-1), ...tools.flatMap((t) => [t.exact, t.installed])].filter(
+      (v): v is string => v !== undefined && published.includes(v),
+    ),
+  );
+  const fitting: string[] = [];
+  for (const version of candidates) if (await planner.fits(version)) fitting.push(version);
+  return fitting.sort(semver.rcompare).map((version) => ({
+    kind: "coordinated",
+    older:
+      reference !== undefined && semver.valid(reference) !== null && semver.lt(version, reference),
+    title: `Pin Core, the compiler and the CLI exactly to ${version}, then run bun install`,
+    changes: tools.flatMap((tool) => {
+      const from = tool.pin?.spec === version ? tool.installed : (tool.pin?.spec ?? tool.installed);
+      return from === version
+        ? []
+        : [{ package: tool.name, ...(from ? { from } : {}), to: version }];
+    }),
+  }));
+}
+
+function toolsOf(context: CheckContext): Tool[] {
+  return TOOLCHAIN.map(({ name, kind }) => {
+    const pin = context.manifest.dependency(name);
+    return {
+      name,
+      kind,
+      pin,
+      exact: pin && isExact(pin.spec) ? pin.spec : undefined,
+      installed: installedVersion(context.projectDir, name),
+    };
+  });
+}
 
 function pinProblems(context: CheckContext, tools: Tool[]): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];

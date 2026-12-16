@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readRegistryConfig } from "../packages/compiler/src/index.ts";
 import { makeTempDir, removeDir, writeJson } from "./fixture-workspace.ts";
 
-// tests/offline.ts, preloaded by bunfig.toml, keeps every test off the public registry.
 let dir: string;
 beforeEach(() => {
   dir = makeTempDir("onyx-offline-");

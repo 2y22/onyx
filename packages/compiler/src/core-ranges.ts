@@ -1,6 +1,6 @@
 import type { Diagnostic } from "@onyx/core";
 import semver from "semver";
-import type { Check } from "./check.ts";
+import type { Check, ChoiceContext } from "./check.ts";
 import { DiagnosticCode } from "./codes.ts";
 import { type InstalledPackage, type InstalledTree, pathLabels } from "./installed-tree.ts";
 import { locateEntry, MANIFEST_FILE } from "./manifest.ts";
@@ -9,6 +9,7 @@ import {
   consentsTo,
   coreEdge,
   coreRange,
+  edgeAt,
   entryOf,
   onyxPackages,
   pathTo,
@@ -25,6 +26,16 @@ import {
 export const coreRangesCheck: Check = {
   name: "Core ranges",
   prerequisite: false,
+  choices(diagnostic, context) {
+    if (diagnostic.code === DiagnosticCode.CoreRangeConflict)
+      return choose(
+        context,
+        (diagnostic.dependencyPaths ?? []).map((p) => p.path),
+      );
+    if (diagnostic.code === DiagnosticCode.CoreOutOfRange)
+      return choose(context, diagnostic.path ? [diagnostic.path] : []);
+    return Promise.resolve(undefined);
+  },
   run(context) {
     const tree = context.installedTree();
     // The duplicate Core check runs first, so at most one copy is installed.
@@ -99,6 +110,15 @@ export const coreRangesCheck: Check = {
     return diagnostics;
   },
 };
+
+function choose(context: ChoiceContext, paths: string[][]) {
+  const tree = context.installedTree();
+  const moves = paths.flatMap((path) => {
+    const edge = edgeAt(tree, path.slice(0, 2));
+    return edge ? [{ edge }] : [];
+  });
+  return context.planner().choose(moves);
+}
 
 interface Declared {
   pkg: InstalledPackage;

@@ -19,6 +19,17 @@ const MAX_PATHS_PER_COPY = 20;
  */
 export const duplicateCoreCheck: Check = {
   name: "duplicate Core",
+  choices(_diagnostic, context) {
+    const tree = context.installedTree();
+    const resolved = tree.root.dependencies.find((e) => e.name === CORE)?.target;
+    const copies = tree.named(CORE);
+    const kept = resolved ?? copies[0];
+    const planner = context.planner();
+    const nestsACopy = (pkg: InstalledPackage) =>
+      pkg.dependencies.some((e) => e.target && e.target !== kept && copies.includes(e.target));
+    const owners = tree.packages.filter(nestsACopy).flatMap((pkg) => planner.ownerOf(pkg) ?? []);
+    return planner.choose(owners.map((edge) => ({ edge })));
+  },
   // Later checks compare packages with "the installed Core", which only means something once.
   prerequisite: true,
   run(context) {

@@ -60,3 +60,16 @@ Checks and commands that judge versions (upgrade choices, the release matrix, `o
 Only conflicts fail. `onyx check` reports, and never downgrades a package, overrides a requirement, disables an Extension or adds another Core to resolve a conflict.
 
 Only a conflict fails, and evidence never changes that. Every other relationship is reported as tested or untested, from the Compatibility Evidence in [docs/evidence.md](evidence.md).
+
+## Run conformance before publishing
+
+Declare a bounded Core peer range, a package name and version, and a `test` script that runs your package's tests. Install `@onyx/cli` as a development dependency. From the package directory, run the same command locally or in CI with a run identifier such as your CI run URL.
+
+```sh
+bunx onyx conformance
+bunx onyx conformance --candidates --run "$CI_RUN_URL" --json
+```
+
+The suite uses Bun's configured registry to check the previous stable release and install each combination in a temporary copy of your source. It checks required and optional dependencies before running your tests. The minimum published stable Core and the latest stable Core in each supported major must pass with the matching compiler and CLI. Gate publication on exit code 0. `--candidates` adds current Core candidates for testing only. Their failures do not block publication or change consumer consent.
+
+Include the generated `onyx-evidence.json` at the root of your published package, including it in `files` if you use an allowlist. Each run appends [Author-reported Results](evidence.md) for combinations that ran, including failures. Without `--run` the suite generates a run ID. An Application with an exact passing combination sees the author attribution in `onyx check`. Only the compiler can supply Onyx Verification.

@@ -3,7 +3,11 @@ import type { Diagnostic } from "@onyx/core";
 import semver from "semver";
 import type { Check } from "./check.ts";
 import { DiagnosticCode } from "./codes.ts";
-import { INSTALLED_DEPENDENCY_FIELDS, type InstalledPackage } from "./installed-tree.ts";
+import {
+  INSTALLED_DEPENDENCY_FIELDS,
+  type InstalledPackage,
+  type InstalledTree,
+} from "./installed-tree.ts";
 import { locateEntry } from "./manifest.ts";
 import { TOOLCHAIN } from "./toolchain.ts";
 
@@ -23,6 +27,7 @@ export const coreRangesCheck: Check = {
     const tree = context.tree();
     const appCore = tree.dependency(tree.application, CORE);
     const diagnostics: Diagnostic[] = [];
+    const declared: Declared[] = [];
     for (const pkg of tree.packages) {
       if (EXEMPT.has(pkg.name)) continue;
       const field = coreField(pkg);
@@ -54,7 +59,23 @@ export const coreRangesCheck: Check = {
             "A Core range must be a semver range with an upper bound, such as >=1.4.0 <2.0.0, so that no future major of Core is assumed to be compatible.",
           fix: `Use a release of ${pkg.name} that declares a bounded range such as "${CORE}": "${suggestRange(range, core)}" in its peerDependencies, or ask its maintainers to.`,
         });
-      } else if (core && !satisfies(core.version, range)) {
+      } else {
+        declared.push({ pkg, range, core, base });
+      }
+    }
+
+    const conflicting = new Set<Declared>();
+    for (const [i, first] of declared.entries()) {
+      for (const second of declared.slice(i + 1)) {
+        if (semver.intersects(first.range, second.range)) continue;
+        conflicting.add(first).add(second);
+        diagnostics.push(conflict(first, second, tree));
+      }
+    }
+
+    // A package in a conflict is already reported by it, once.
+    for (const { pkg, range, core, base } of declared.filter((d) => !conflicting.has(d))) {
+      if (core && !satisfies(core.version, range)) {
         diagnostics.push({
           code: DiagnosticCode.CoreOutOfRange,
           title: `${pkg.name} requires Core ${range}, but Core ${core.version} is installed`,
@@ -68,6 +89,34 @@ export const coreRangesCheck: Check = {
     return diagnostics;
   },
 };
+
+interface Declared {
+  pkg: InstalledPackage;
+  range: string;
+  core: InstalledPackage | undefined;
+  base: Pick<Diagnostic, "severity" | "path" | "location" | "declaration">;
+}
+
+/** Two Core ranges that no one Core satisfies, reported once, at a declaration the installed Core misses. */
+function conflict(first: Declared, second: Declared, tree: InstalledTree): Diagnostic {
+  const core = first.core ?? second.core;
+  const at = core && !satisfies(core.version, first.range) ? first : second;
+  const fact = (d: Declared) => ({
+    package: CORE,
+    ...(d.core ? { installed: d.core.version } : {}),
+    required: d.range,
+    path: tree.pathTo(d.pkg),
+  });
+  const [a, b] = [first.pkg.name, second.pkg.name];
+  return {
+    code: DiagnosticCode.CoreRangeConflict,
+    title: `${a} and ${b} require Core ranges that no one Core satisfies`,
+    ...at.base,
+    versions: [fact(first), fact(second)],
+    cause: `${a} requires Core ${first.range} and ${b} requires Core ${second.range}. The ranges don't overlap, and an Application resolves exactly one Core, so no install satisfies both.`,
+    fix: `Use releases of ${a} and ${b}, or of the packages that bring them in, whose Core ranges overlap. Installing a second Core never resolves this.`,
+  };
+}
 
 /** The first installed dependency field that names Core, which makes the package an Onyx package. */
 function coreField(pkg: InstalledPackage): string | undefined {

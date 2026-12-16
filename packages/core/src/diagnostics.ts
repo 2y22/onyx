@@ -14,6 +14,8 @@ export interface VersionFact {
   package: string;
   installed?: string;
   required?: string;
+  /** The dependency path this fact belongs to, when a diagnostic spans more than one. */
+  path?: string[];
 }
 
 export type Severity = "error" | "warning";
@@ -71,6 +73,7 @@ function renderDiagnostic(d: Diagnostic): string {
     const parts = [
       v.installed === undefined ? "not installed" : `installed ${v.installed}`,
       ...(v.required === undefined ? [] : [`required ${v.required}`]),
+      ...(v.path?.length ? [`via ${v.path.join(" → ")}`] : []),
     ];
     lines.push(`  ${v.package}: ${parts.join(", ")}`);
   }

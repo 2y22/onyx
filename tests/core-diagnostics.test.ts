@@ -44,3 +44,27 @@ test("Core wraps diagnostics in a versioned machine-readable report", () => {
   expect(JSON.parse(JSON.stringify(report))).toEqual(report);
   expect(diagnosticReport("check", []).ok).toBe(true);
 });
+
+test("Core renders the dependency path a version fact belongs to, for diagnostics that span several", () => {
+  const conflict: Diagnostic = {
+    code: "ONYX2011",
+    severity: "error",
+    title: "a and b require Core ranges that no one Core satisfies",
+    versions: [
+      { package: "@onyx/core", installed: "1.5.0", required: ">=1.4.0 <2.0.0", path: ["app", "a"] },
+      { package: "@onyx/core", installed: "1.5.0", required: ">=2.0.0 <3.0.0", path: ["app", "b"] },
+    ],
+    cause: "The ranges don't overlap.",
+    fix: "Use releases whose ranges overlap.",
+  };
+  expect(renderDiagnostics([conflict])).toBe(
+    [
+      "error ONYX2011 · a and b require Core ranges that no one Core satisfies",
+      "  @onyx/core: installed 1.5.0, required >=1.4.0 <2.0.0, via app → a",
+      "  @onyx/core: installed 1.5.0, required >=2.0.0 <3.0.0, via app → b",
+      "  cause: The ranges don't overlap.",
+      "  fix: Use releases whose ranges overlap.",
+      "",
+    ].join("\n"),
+  );
+});

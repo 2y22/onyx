@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Diagnostic, DiagnosticReport } from "../packages/core/src/index.ts";
 import { type ApplicationSpec, repoPackage, writeApplication } from "./fixture-application.ts";
+import { contradiction, writeOnyxApplication } from "./fixture-tree.ts";
 import { makeTempDir, removeDir } from "./fixture-workspace.ts";
 
 const repoVersion: string = (await Bun.file(join(repoPackage("core"), "package.json")).json())
@@ -130,19 +131,17 @@ describe("--json and human output", () => {
         v.package,
         ...(v.installed ? [`installed ${v.installed}`] : ["not installed"]),
         ...(v.required ? [`required ${v.required}`] : []),
+        ...(v.path ? [`via ${v.path.join(" → ")}`] : []),
       ]),
       d.cause,
       d.fix,
     ];
   }
 
-  test.each(Object.keys(failing))("carry the same facts for %s", (name) => {
-    const spec = linkedApplication();
-    failing[name]?.(spec);
-    writeApplication(app, spec);
-
-    const json = onyx(["check", "--json"]);
-    const human = onyx(["check"]);
+  /** Runs both outputs and asserts that every JSON fact appears in its human block. */
+  function sameFacts(bin?: string): DiagnosticReport {
+    const json = onyx(["check", "--json"], bin);
+    const human = onyx(["check"], bin);
     expect(json.exitCode).toBe(1);
     expect(human.exitCode).toBe(1);
     const report: DiagnosticReport = JSON.parse(json.stdout);
@@ -155,5 +154,38 @@ describe("--json and human output", () => {
       expect(d.code).toMatch(/^ONYX\d{4}$/);
       for (const fact of facts(d)) expect(blocks[i]).toContain(fact);
     });
+    return report;
+  }
+
+  test.each(Object.keys(failing))("carry the same facts for %s", (name) => {
+    const spec = linkedApplication();
+    failing[name]?.(spec);
+    writeApplication(app, spec);
+    sameFacts();
+  });
+
+  test("carry the same facts for contradictory transitive Core ranges: both paths, the installed Core and both ranges", () => {
+    writeOnyxApplication(app, contradiction(repoVersion));
+    // The repository's own CLI at the pinned version checks the Application normally (ADR-0007).
+    const report = sameFacts(join(repoPackage("cli"), "src", "bin.ts"));
+    expect(report.diagnostics).toMatchObject([
+      {
+        code: "ONYX2011",
+        versions: [
+          {
+            package: "@onyx/core",
+            installed: repoVersion,
+            required: ">=1.4.0 <2.0.0",
+            path: ["fixture-application", "@acme/a", "@acme/x"],
+          },
+          {
+            package: "@onyx/core",
+            installed: repoVersion,
+            required: ">=2.0.0 <3.0.0",
+            path: ["fixture-application", "@acme/b", "@acme/y"],
+          },
+        ],
+      },
+    ]);
   });
 });

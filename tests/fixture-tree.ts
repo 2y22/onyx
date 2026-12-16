@@ -71,10 +71,28 @@ export function writeOnyxApplication(dir: string, spec: OnyxApplicationSpec): vo
 }
 
 /** An Onyx package: one that declares its Core range as a peer dependency on Core. */
-export function onyxPackage(name: string, coreRange: string, extra: Partial<PackageSpec> = {}): PackageSpec {
+export function onyxPackage(
+  name: string,
+  coreRange: string,
+  extra: Partial<PackageSpec> = {},
+): PackageSpec {
   return {
     name,
     ...extra,
     peerDependencies: { "@onyx/core": coreRange, ...extra.peerDependencies },
+  };
+}
+
+/** Application → A → X requires >=1.4.0 <2.0.0 while Application → B → Y requires >=2.0.0 <3.0.0. */
+export function contradiction(core = "1.5.0"): OnyxApplicationSpec {
+  return {
+    core,
+    dependencies: { "@acme/a": "1.0.0", "@acme/b": "1.0.0" },
+    installed: {
+      "node_modules/@acme/a": { name: "@acme/a", dependencies: { "@acme/x": "1.0.0" } },
+      "node_modules/@acme/b": { name: "@acme/b", dependencies: { "@acme/y": "1.0.0" } },
+      "node_modules/@acme/x": onyxPackage("@acme/x", ">=1.4.0 <2.0.0"),
+      "node_modules/@acme/y": onyxPackage("@acme/y", ">=2.0.0 <3.0.0"),
+    },
   };
 }

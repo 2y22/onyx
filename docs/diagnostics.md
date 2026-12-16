@@ -4,17 +4,17 @@ Every Onyx command reports problems as framework diagnostics. The model lives in
 
 ## Fields
 
-| Field         | Required       | Meaning                                                                                         |
-| ------------- | -------------- | ----------------------------------------------------------------------------------------------- |
-| `code`        | yes            | Stable code, `ONYX` and four digits (see [Codes](#codes)).                                      |
-| `severity`    | yes            | `error` fails the command; `warning` doesn't.                                                   |
-| `title`       | yes            | One line that names the problem.                                                                |
-| `location`    | where authored | `{ file, line, column }`. `file` is relative to the project root; line and column are 1-based.  |
-| `declaration` | where authored | The responsible declaration exactly as written, such as `"@onyx/core": "^1.2.0"`.               |
-| `path`        | where relevant | The affected dependency path, from the Application to the package at fault.                     |
-| `versions`    | where relevant | `[{ package, installed?, required? }]`. A missing `installed` means not installed.              |
-| `cause`       | yes            | Why it is a problem.                                                                            |
-| `fix`         | yes            | A concrete change that resolves it. A fix is advice: no command applies it without being asked. |
+| Field         | Required       | Meaning                                                                                                                                                                                                                     |
+| ------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `code`        | yes            | Stable code, `ONYX` and four digits (see [Codes](#codes)).                                                                                                                                                                  |
+| `severity`    | yes            | `error` fails the command; `warning` doesn't.                                                                                                                                                                               |
+| `title`       | yes            | One line that names the problem.                                                                                                                                                                                            |
+| `location`    | where authored | `{ file, line, column }`. `file` is relative to the project root; line and column are 1-based.                                                                                                                              |
+| `declaration` | where authored | The responsible declaration exactly as written, such as `"@onyx/core": "^1.2.0"`.                                                                                                                                           |
+| `path`        | where relevant | The affected dependency path, from the Application to the package at fault.                                                                                                                                                 |
+| `versions`    | where relevant | `[{ package, installed?, required?, path? }]`. A missing `installed` means not installed. `path` names the dependency path a fact belongs to when a diagnostic spans several, such as both chains of a Core range conflict. |
+| `cause`       | yes            | Why it is a problem.                                                                                                                                                                                                        |
+| `fix`         | yes            | A concrete change that resolves it. A fix is advice: no command applies it without being asked.                                                                                                                             |
 
 ## Output
 
@@ -39,16 +39,17 @@ To add a check: write it as a `Check`, add it to `defaultChecks` after the toolc
 
 Append new codes; never renumber, reuse or remove one. `ONYX20xx` is the toolchain and package compatibility ([spec #185](https://github.com/2y22/onyx/issues/185)).
 
-| Code       | Check     | Problem                                                                                                                                                        |
-| ---------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ONYX2000` | (runner)  | The Application's package.json is missing or is not valid JSON.                                                                                                |
-| `ONYX2001` | toolchain | Core, the compiler or the CLI is pinned to a range, tag or other specifier, not an exact version.                                                              |
-| `ONYX2002` | toolchain | The three are pinned exactly, but to different versions.                                                                                                       |
-| `ONYX2003` | toolchain | The installed three are different versions (stale tools).                                                                                                      |
-| `ONYX2004` | toolchain | The installed version differs from the manifest's exact pin.                                                                                                   |
-| `ONYX2005` | toolchain | The manifest doesn't declare one of the three.                                                                                                                 |
-| `ONYX2006` | toolchain | One of the three is pinned but not installed.                                                                                                                  |
-| `ONYX2007` | toolchain | A CLI from outside the project, at a version other than the project's pin, refuses to check ([ADR-0007](adr/0007-project-local-cli-identified-by-install.md)). |
-| `ONYX2008` | core-ranges | An Onyx package depends on Core but declares no Core range in its `peerDependencies` ([ADR-0008](adr/0008-core-range-is-a-bounded-peer-dependency.md)). |
-| `ONYX2009` | core-ranges | An Onyx package's Core range is not a semver range with an upper bound, such as `>=1.4.0`, `*` or `workspace:*`. |
-| `ONYX2010` | core-ranges | The installed Core is outside an Onyx package's Core range. |
+| Code       | Check       | Problem                                                                                                                                                        |
+| ---------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ONYX2000` | (runner)    | The Application's package.json is missing or is not valid JSON.                                                                                                |
+| `ONYX2001` | toolchain   | Core, the compiler or the CLI is pinned to a range, tag or other specifier, not an exact version.                                                              |
+| `ONYX2002` | toolchain   | The three are pinned exactly, but to different versions.                                                                                                       |
+| `ONYX2003` | toolchain   | The installed three are different versions (stale tools).                                                                                                      |
+| `ONYX2004` | toolchain   | The installed version differs from the manifest's exact pin.                                                                                                   |
+| `ONYX2005` | toolchain   | The manifest doesn't declare one of the three.                                                                                                                 |
+| `ONYX2006` | toolchain   | One of the three is pinned but not installed.                                                                                                                  |
+| `ONYX2007` | toolchain   | A CLI from outside the project, at a version other than the project's pin, refuses to check ([ADR-0007](adr/0007-project-local-cli-identified-by-install.md)). |
+| `ONYX2008` | core-ranges | An Onyx package depends on Core but declares no Core range in its `peerDependencies` ([ADR-0008](adr/0008-core-range-is-a-bounded-peer-dependency.md)).        |
+| `ONYX2009` | core-ranges | An Onyx package's Core range is not a semver range with an upper bound, such as `>=1.4.0`, `*` or `workspace:*`.                                               |
+| `ONYX2010` | core-ranges | The installed Core is outside an Onyx package's Core range.                                                                                                    |
+| `ONYX2011` | core-ranges | Two Onyx packages declare Core ranges that don't overlap, so no one Core satisfies both. Reported once per pair, with both dependency paths.                   |

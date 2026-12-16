@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { runChecks } from "../packages/compiler/src/index.ts";
-import { onyxPackage, writeOnyxApplication } from "./fixture-tree.ts";
+import { contradiction, onyxPackage, writeOnyxApplication } from "./fixture-tree.ts";
 import { makeTempDir, removeDir } from "./fixture-workspace.ts";
 
 let app: string;
@@ -26,7 +26,10 @@ describe("Core ranges", () => {
         }),
         "node_modules/@acme/sql": onyxPackage("@acme/sql", "^1.2.0"),
         // A non-Onyx package that brings in an Onyx package transitively.
-        "node_modules/some-library": { name: "some-library", dependencies: { "@acme/jobs": "1.0.0" } },
+        "node_modules/some-library": {
+          name: "some-library",
+          dependencies: { "@acme/jobs": "1.0.0" },
+        },
         "node_modules/@acme/jobs": onyxPackage("@acme/jobs", "1.x"),
       },
     });
@@ -113,4 +116,35 @@ describe("Core ranges", () => {
       },
     ]);
   });
+
+  test("reports contradictory transitive ranges as one conflict, with both chains, the installed Core and both ranges", () => {
+    writeOnyxApplication(app, contradiction());
+    expect(check("1.5.0")).toEqual([CONTRADICTION]);
+  });
 });
+
+const CONTRADICTION = {
+  code: "ONYX2011",
+  severity: "error",
+  title: "@acme/x and @acme/y require Core ranges that no one Core satisfies",
+  location: { file: "node_modules/@acme/y/package.json", line: 5, column: 5 },
+  declaration: '"@onyx/core": ">=2.0.0 <3.0.0"',
+  path: ["fixture-application", "@acme/b", "@acme/y"],
+  versions: [
+    {
+      package: "@onyx/core",
+      installed: "1.5.0",
+      required: ">=1.4.0 <2.0.0",
+      path: ["fixture-application", "@acme/a", "@acme/x"],
+    },
+    {
+      package: "@onyx/core",
+      installed: "1.5.0",
+      required: ">=2.0.0 <3.0.0",
+      path: ["fixture-application", "@acme/b", "@acme/y"],
+    },
+  ],
+  cause:
+    "@acme/x requires Core >=1.4.0 <2.0.0 and @acme/y requires Core >=2.0.0 <3.0.0. The ranges don't overlap, and an Application resolves exactly one Core, so no install satisfies both.",
+  fix: "Use releases of @acme/x and @acme/y, or of the packages that bring them in, whose Core ranges overlap. Installing a second Core never resolves this.",
+};

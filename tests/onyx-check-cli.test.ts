@@ -3,6 +3,12 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Diagnostic, DiagnosticReport } from "../packages/core/src/index.ts";
 import { type ApplicationSpec, repoPackage, writeApplication } from "./fixture-application.ts";
+import {
+  type FixtureRegistry,
+  onyxRelease,
+  registryEnv,
+  startFixtureRegistry,
+} from "./fixture-registry.ts";
 import { addPackages, contradiction, onyxPackage } from "./fixture-tree.ts";
 import { makeTempDir, removeDir, writeJson } from "./fixture-workspace.ts";
 
@@ -195,6 +201,7 @@ describe("onyx check", () => {
         `  @onyx/core: installed ${repoVersion}, required an exact version`,
         "  cause: Core, the compiler and the CLI must share one exact version, so a range, tag or other specifier is never accepted.",
         `  fix: Change the pin to "@onyx/core": "${repoVersion}", then run bun install.`,
+        "  choices unavailable: Upgrade choices couldn't be computed. The package registry at http://127.0.0.1:9/ could not be read: ECONNREFUSED: Unable to connect. Is the computer able to access the url?",
         "",
         "onyx check: 1 error.",
         "",
@@ -271,6 +278,14 @@ describe("--json and human output", () => {
       ]),
       d.cause,
       d.fix,
+      ...(d.choices?.status === "unavailable"
+        ? [d.choices.reason]
+        : (d.choices?.choices ?? []).flatMap((c) => [
+            c.title,
+            ...c.changes.map(
+              (p) => `${p.package} ${p.from ?? "not installed"} → ${p.to ?? "removed"}`,
+            ),
+          ])),
     ];
   }
 
@@ -294,5 +309,96 @@ describe("--json and human output", () => {
       expect(d.code).toMatch(/^ONYX\d{4}$/);
       for (const fact of facts(d)) expect(blocks[i]).toContain(fact);
     });
+  });
+});
+
+describe("onyx check upgrade choices", () => {
+  let registry: FixtureRegistry;
+  beforeEach(() => {
+    registry = startFixtureRegistry([
+      { name: "@acme/a", version: "1.0.0", dependencies: { "@acme/x": "1.0.0" } },
+      { name: "@acme/b", version: "1.0.0", dependencies: { "@acme/y": "^1.0.0" } },
+      { name: "@acme/b", version: "1.1.0", dependencies: { "@acme/y": "^1.1.0" } },
+      onyxRelease("@acme/x", "1.0.0", `>=${repoVersion} <99.0.0`),
+      onyxRelease("@acme/y", "1.0.0", ">=99.0.0 <100.0.0"),
+      onyxRelease("@acme/y", "1.1.0", `>=${repoVersion} <100.0.0`),
+    ]);
+    writeApplication(app, linkedApplication());
+    addPackages(
+      app,
+      { "@acme/a": "1.0.0", "@acme/b": "1.0.0" },
+      {
+        "node_modules/@acme/a": { name: "@acme/a", dependencies: { "@acme/x": "1.0.0" } },
+        "node_modules/@acme/b": { name: "@acme/b", dependencies: { "@acme/y": "1.0.0" } },
+        "node_modules/@acme/x": onyxPackage("@acme/x", `>=${repoVersion} <99.0.0`),
+        "node_modules/@acme/y": onyxPackage("@acme/y", ">=99.0.0 <100.0.0"),
+      },
+    );
+  });
+  afterEach(() => registry.stop());
+
+  async function onyxAsync(args: string[], env: Record<string, string>) {
+    const bin = join(app, "node_modules", "@onyx", "cli", "src", "bin.ts");
+    const proc = Bun.spawn([process.execPath, "--no-install", bin, ...args], {
+      cwd: app,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      proc.stdout.text(),
+      proc.stderr.text(),
+      proc.exited,
+    ]);
+    return { exitCode, stdout, stderr };
+  }
+
+  test("reads choices from the configured registry, in JSON and human output", async () => {
+    const json = await onyxAsync(["check", "--json"], registryEnv(registry));
+    expect(json.exitCode).toBe(1);
+    const report: DiagnosticReport = JSON.parse(json.stdout);
+    expect(report.diagnostics.map((d) => [d.code, d.choices])).toEqual([
+      [
+        "ONYX2012",
+        {
+          status: "computed",
+          choices: [
+            {
+              kind: "individual",
+              older: false,
+              title: `Update @acme/b to 1.1.0, which works with the installed Core ${repoVersion}`,
+              changes: [{ package: "@acme/b", from: "1.0.0", to: "1.1.0" }],
+            },
+          ],
+        },
+      ],
+    ]);
+    const human = await onyxAsync(["check"], registryEnv(registry));
+    expect(human.stderr).toContain(
+      `  choice (individual): Update @acme/b to 1.1.0, which works with the installed Core ${repoVersion} [@acme/b 1.0.0 → 1.1.0]`,
+    );
+  });
+
+  test("with the registry unreachable, the verdict and exit code are unchanged and the choices are unavailable", async () => {
+    const reachable = JSON.parse(
+      (await onyxAsync(["check", "--json"], registryEnv(registry))).stdout,
+    );
+    const url = registry.url;
+    registry.stop();
+    const json = await onyxAsync(["check", "--json"], registryEnv({ url }));
+    expect(json.exitCode).toBe(1);
+    const report: DiagnosticReport = JSON.parse(json.stdout);
+    const withoutChoices = (r: DiagnosticReport) => ({
+      ...r,
+      diagnostics: r.diagnostics.map(({ choices, ...d }) => d),
+    });
+    expect(withoutChoices(report)).toEqual(withoutChoices(reachable));
+    expect(report.diagnostics[0]?.choices).toEqual({
+      status: "unavailable",
+      reason: expect.stringContaining(`The package registry at ${url} could not be read`),
+    });
+    const human = await onyxAsync(["check"], registryEnv({ url }));
+    expect(human.exitCode).toBe(1);
+    expect(human.stderr).toContain("  choices unavailable: Upgrade choices couldn't be computed.");
   });
 });

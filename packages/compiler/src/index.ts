@@ -7,7 +7,10 @@ export {
   type Check,
   type CheckContext,
   type CheckResult,
+  type CheckWithChoicesOptions,
+  type ChoiceContext,
   checkApplication,
+  checkWithChoices,
   defaultChecks,
   type RunChecksOptions,
   type RunningCli,
@@ -35,7 +38,19 @@ export {
 } from "./installed-tree.ts";
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
 export { onyxDependenciesCheck } from "./onyx-dependencies.ts";
+export {
+  PUBLIC_REGISTRY,
+  type RegistryConfig,
+  type RegistryEndpoint,
+  type RegistryOptions,
+  RegistryUnavailable,
+  type Release,
+  type ReleaseSource,
+  readRegistryConfig,
+  registryReleases,
+} from "./registry.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";
+export { type Planner, planner } from "./upgrade-choices.ts";
 export {
   type Compatibility,
   type EvidenceCitation,

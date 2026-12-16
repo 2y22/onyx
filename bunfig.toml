@@ -4,3 +4,7 @@ auto = "disable"
 # Explicit, because `--linker` on the command line is not persisted and the layout decides
 # how many physical copies of Core exist.
 linker = "isolated"
+
+[test]
+# Keeps every test off the public registry (tests/offline.ts).
+preload = ["./tests/offline.ts"]

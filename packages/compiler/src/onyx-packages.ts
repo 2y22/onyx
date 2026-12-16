@@ -85,3 +85,14 @@ export function entryOf(pkg: InstalledPackage, keys: string[]): Partial<Manifest
   const file = pkg.relativeDir === "." ? "package.json" : `${pkg.relativeDir}/package.json`;
   return locateEntry(`${pkg.dir}/package.json`, file, keys) ?? {};
 }
+
+export function edgeAt(tree: InstalledTree, path: readonly string[]): DependencyEdge | undefined {
+  let from: InstalledPackage | undefined = tree.root;
+  let found: DependencyEdge | undefined;
+  for (const label of path.slice(1)) {
+    found = from?.dependencies.find((e) => pathLabels([e])[1] === label);
+    if (!found) return undefined;
+    from = found.target;
+  }
+  return found;
+}

@@ -698,6 +698,10 @@ _Avoid_: community result, third-party verification
 What `onyx check` concludes about one relationship of an **Onyx Package**, with **Core** or with an Onyx Package it declares: tested, untested (with the gap in the evidence disclosed) or conflict. Only a conflict fails.
 _Avoid_: compatibility status, support level
 
+**Upgrade Choice**:
+A concrete, compatible way out of a rejected **Application**, computed from published releases: one dependency moved alone (individual), **Core**, compiler and CLI moved together (coordinated), or a dependency to replace or remove. It never adds a second Core or overrides a requirement.
+_Avoid_: suggestion, fix-it, resolution
+
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 

@@ -78,3 +78,52 @@ test("Core renders every dependency path of a diagnostic with its version and lo
   );
   expect(diagnosticReport("check", [duplicate]).diagnostics[0]).toEqual(duplicate);
 });
+
+test("Core renders upgrade choices, or why they are unavailable, after the fix", () => {
+  const withChoices: Diagnostic = {
+    ...rangePin,
+    choices: {
+      status: "computed",
+      choices: [
+        {
+          kind: "individual",
+          older: false,
+          title: "Update @acme/b to 1.1.0, which works with the installed Core 1.5.0",
+          changes: [{ package: "@acme/b", from: "1.0.0", to: "1.1.0" }],
+        },
+        {
+          kind: "individual",
+          older: true,
+          title: "Add @acme/queue 1.0.0, which works with the installed Core 1.5.0",
+          changes: [{ package: "@acme/queue", to: "1.0.0" }],
+        },
+        {
+          kind: "replace",
+          older: false,
+          title: "Replace or remove @acme/a",
+          changes: [{ package: "@acme/a", from: "1.0.0" }],
+        },
+      ],
+    },
+  };
+  expect(renderDiagnostics([withChoices]).split("\n").slice(-5)).toEqual([
+    '  fix: Change the pin to "@onyx/core": "1.2.3".',
+    "  choice (individual): Update @acme/b to 1.1.0, which works with the installed Core 1.5.0 [@acme/b 1.0.0 → 1.1.0]",
+    "  choice (individual, older release): Add @acme/queue 1.0.0, which works with the installed Core 1.5.0 [@acme/queue not installed → 1.0.0]",
+    "  choice (replace): Replace or remove @acme/a [@acme/a 1.0.0 → removed]",
+    "",
+  ]);
+  const unavailable: Diagnostic = {
+    ...rangePin,
+    choices: { status: "unavailable", reason: "The registry could not be read." },
+  };
+  expect(renderDiagnostics([unavailable]).split("\n").slice(-2)).toEqual([
+    "  choices unavailable: The registry could not be read.",
+    "",
+  ]);
+  const none: Diagnostic = { ...rangePin, choices: { status: "computed", choices: [] } };
+  expect(renderDiagnostics([none]).split("\n").slice(-2)).toEqual([
+    "  choices: no published release resolves this",
+    "",
+  ]);
+});

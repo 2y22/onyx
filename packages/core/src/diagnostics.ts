@@ -33,6 +33,22 @@ export interface DependencyPathFact {
 
 export type Severity = "error" | "warning";
 
+export interface PackageChange {
+  package: string;
+  from?: string;
+  to?: string;
+}
+
+export interface UpgradeChoice {
+  kind: "individual" | "coordinated" | "replace";
+  older: boolean;
+  title: string;
+  changes: PackageChange[];
+}
+
+export type UpgradeChoices =
+  { status: "computed"; choices: UpgradeChoice[] } | { status: "unavailable"; reason: string };
+
 export interface Diagnostic {
   /** Stable code, `ONYX` and four digits. Never reused for a different problem. */
   code: string;
@@ -50,6 +66,7 @@ export interface Diagnostic {
   cause: string;
   /** A concrete change that resolves the problem. */
   fix: string;
+  choices?: UpgradeChoices;
 }
 
 /** Bumped only when a change to this shape could break a consumer of the JSON. */
@@ -99,6 +116,19 @@ function renderDiagnostic(d: Diagnostic): string {
     const at = p.directory === undefined ? "" : ` at ${p.directory}`;
     lines.push(`  via ${p.path.join(" → ")}: ${facts}${at}`);
   }
-  lines.push(`  cause: ${d.cause}`, `  fix: ${d.fix}`);
+  lines.push(`  cause: ${d.cause}`, `  fix: ${d.fix}`, ...renderChoices(d.choices));
   return `${lines.join("\n")}\n`;
+}
+
+function renderChoices(choices: UpgradeChoices | undefined): string[] {
+  if (!choices) return [];
+  if (choices.status === "unavailable") return [`  choices unavailable: ${choices.reason}`];
+  if (choices.choices.length === 0) return ["  choices: no published release resolves this"];
+  return choices.choices.map((c) => {
+    const label = c.older ? `${c.kind}, older release` : c.kind;
+    const changes = c.changes
+      .map((p) => `${p.package} ${p.from ?? "not installed"} → ${p.to ?? "removed"}`)
+      .join("; ");
+    return `  choice (${label}): ${c.title} [${changes}]`;
+  });
 }

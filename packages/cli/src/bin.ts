@@ -6,6 +6,7 @@ import {
   registryReleases,
   renderCompatibility,
   summarizeCompatibility,
+  upgrade,
 } from "@onyx/compiler";
 import { diagnosticReport, renderDiagnostics } from "@onyx/core";
 import manifest from "../package.json" with { type: "json" };
@@ -13,6 +14,7 @@ import manifest from "../package.json" with { type: "json" };
 const USAGE = `onyx ${manifest.version}
 Usage:
   onyx check [--json]   Validate the Application in the current directory.
+  onyx upgrade [--apply <id>] [--json]   Preview or apply a compatible upgrade.
   onyx --version`;
 
 /** The running CLI, so the toolchain check can tell the project's own CLI from a foreign one. */
@@ -63,6 +65,39 @@ async function check(options: string[]): Promise<number> {
 const [command, ...rest] = process.argv.slice(2);
 if (command === "--version" || command === "-v") {
   console.log(manifest.version);
+} else if (command === "upgrade") {
+  const args = rest.filter((arg) => arg !== "--json");
+  if (args.length && (args.length !== 2 || args[0] !== "--apply" || !args[1])) {
+    console.error(USAGE);
+    process.exitCode = 2;
+  } else {
+    const result = await upgrade(
+      process.cwd(),
+      registryReleases(readRegistryConfig(process.cwd())),
+      args[1],
+    );
+    const report = { ...diagnosticReport("upgrade", result.diagnostics), ...result };
+    if (rest.includes("--json")) console.log(JSON.stringify(report, null, 2));
+    else {
+      if (result.diagnostics.length) console.error(renderDiagnostics(result.diagnostics));
+      if (result.applied) console.log(`Applied ${result.applied}`);
+      else if (report.ok && !result.plans.length) console.log("No compatible upgrades found.");
+      for (const plan of result.plans) {
+        const labels = {
+          snapshot: "Ecosystem Snapshot",
+          matrix: "Onyx-verified matrix",
+          declared: "declared ranges",
+        };
+        console.log(`${plan.title} (${labels[plan.evidence]})`);
+        for (const c of plan.changes)
+          console.log(`  ${c.package} ${c.from ?? "absent"} → ${c.to ?? "absent"}`);
+        for (const note of plan.breakingChanges)
+          console.log(`  ${note.package} ${note.version} — ${note.change}. ${note.migration}`);
+        if (plan.id && !result.applied) console.log(`  onyx upgrade --apply ${plan.id}`);
+      }
+    }
+    process.exitCode = report.ok ? 0 : 1;
+  }
 } else if (command === "check") {
   process.exitCode = await check(rest);
 } else {

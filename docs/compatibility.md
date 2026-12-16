@@ -61,6 +61,19 @@ Only conflicts fail. `onyx check` reports, and never downgrades a package, overr
 
 Only a conflict fails, and evidence never changes that. Every other relationship is reported as tested or untested, from the Compatibility Evidence in [docs/evidence.md](evidence.md).
 
+## Run conformance before publishing
+
+Declare a bounded Core peer range, a package name and version, and a `test` script that runs your package's tests. Install `@onyx/cli` as a development dependency. From the package directory, run the same command locally or in CI with a run identifier such as your CI run URL.
+
+```sh
+bunx onyx conformance
+bunx onyx conformance --candidates --run "$CI_RUN_URL" --json
+```
+
+The suite uses Bun's configured registry to check the previous stable release and install each combination in a temporary copy of your source. It checks required and optional dependencies before running your tests. The minimum published stable Core and the latest stable Core in each supported major must pass with the matching compiler and CLI. Gate publication on exit code 0. `--candidates` adds current Core candidates for testing only. Their failures do not block publication or change consumer consent.
+
+Include the generated `onyx-evidence.json` at the root of your published package, including it in `files` if you use an allowlist. Each run appends [Author-reported Results](evidence.md) for combinations that ran, including failures. Without `--run` the suite generates a run ID. An Application with an exact passing combination sees the author attribution in `onyx check`. Only the compiler can supply Onyx Verification.
+
 ## Preserve the public API
 
 Run `bun run release:api package <dir>` from the workspace root. For a lockstep release use the same trigger and target as the release matrix (`coordinated <version>` or `core-candidate <version>`). The gate reads the versions in the manifests being packed. The Release workflow publishes the staged manifests as the `onyx-api` artifact and restores them before packing. For manual publication, overlay that artifact on the same checkout after restoring any coordinated compiler evidence. Publishing the original manifests would lose the baseline for the next release.

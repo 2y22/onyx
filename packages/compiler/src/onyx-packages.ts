@@ -79,14 +79,19 @@ export function unconsentedPrerelease(tree: InstalledTree, name: string, version
 
 /** The shortest dependency path from the Application to `pkg`, as names. */
 export function pathTo(tree: InstalledTree, pkg: InstalledPackage): string[] {
+  if (pkg === tree.root) return [pkg.name];
   const [path] = tree.pathsTo(pkg, 1);
   return path ? pathLabels(path) : [tree.root.name, pkg.name];
 }
 
 /** Where `keys` is authored in an installed package's manifest, for a diagnostic. */
-export function entryOf(pkg: InstalledPackage, keys: string[]): Partial<ManifestEntry> {
+export function entryOf(
+  pkg: InstalledPackage,
+  keys: string[],
+  sourceDir = pkg.dir,
+): Partial<ManifestEntry> {
   const file = pkg.relativeDir === "." ? "package.json" : `${pkg.relativeDir}/package.json`;
-  return locateEntry(`${pkg.dir}/package.json`, file, keys) ?? {};
+  return locateEntry(`${sourceDir}/package.json`, file, keys) ?? {};
 }
 
 export function edgeAt(tree: InstalledTree, path: readonly string[]): DependencyEdge | undefined {

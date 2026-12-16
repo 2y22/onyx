@@ -45,38 +45,9 @@ export const coreRangesCheck: Check = {
       diagnostics.push(invalidConsent(context.projectDir, tree));
     const declared: Declared[] = [];
     for (const pkg of onyxPackages(tree)) {
-      const edge = coreEdge(pkg) as NonNullable<ReturnType<typeof coreEdge>>;
-      const field = edge.kind;
-      const core = edge.target ?? installedCore;
-      const range = coreRange(pkg);
-      const base = {
-        severity: "error" as const,
-        path: pathTo(tree, pkg),
-        ...entryOf(pkg, [range === undefined ? field : "peerDependencies", CORE]),
-      };
-      const installed = core ? { installed: core.version } : {};
-      if (range === undefined) {
-        diagnostics.push({
-          code: DiagnosticCode.MissingCoreRange,
-          title: `${pkg.name} declares no Core range`,
-          ...base,
-          versions: [{ package: CORE, ...installed, required: "a bounded range" }],
-          cause: `${pkg.name} depends on Core in its ${field} but declares no Core range. Every Onyx package declares the Core versions it supports as a bounded range on ${CORE} in its peerDependencies.`,
-          fix: `Use a release of ${pkg.name} that declares "${CORE}": "${suggestRange(undefined, core)}" in its peerDependencies, or ask its maintainers to declare it there instead of in ${field}.`,
-        });
-      } else if (!isBounded(range)) {
-        diagnostics.push({
-          code: DiagnosticCode.UnboundedCoreRange,
-          title: `${pkg.name} declares the unbounded Core range "${range}"`,
-          ...base,
-          versions: [{ package: CORE, ...installed, required: range }],
-          cause:
-            "A Core range must be a semver range with an upper bound, such as >=1.4.0 <2.0.0, so that no future major of Core is assumed to be compatible.",
-          fix: `Use a release of ${pkg.name} that declares a bounded range such as "${CORE}": "${suggestRange(range, core)}" in its peerDependencies, or ask its maintainers to.`,
-        });
-      } else {
-        declared.push({ pkg, range, core, base });
-      }
+      const declaration = coreDeclaration(pkg, pathTo(tree, pkg), installedCore);
+      if ("code" in declaration) diagnostics.push(declaration);
+      else declared.push(declaration);
     }
 
     const conflicting = new Set<Declared>();
@@ -187,4 +158,47 @@ function suggestRange(range: string | undefined, core: InstalledPackage | undefi
     min && semver.gt(min, "0.0.0") ? min : (semver.parse(core?.version) ?? semver.parse("1.0.0"));
   if (!lower) return ">=1.0.0 <2.0.0";
   return `>=${lower.major}.${lower.minor}.${lower.patch} <${lower.major + 1}.0.0`;
+}
+
+export function coreDeclaration(
+  pkg: InstalledPackage,
+  path: string[],
+  installedCore?: InstalledPackage,
+): Declared | Diagnostic {
+  const edge = coreEdge(pkg);
+  const field = edge?.kind ?? "peerDependencies";
+  const core = edge?.target ?? installedCore;
+  const range = coreRange(pkg);
+  const base = {
+    severity: "error" as const,
+    path,
+    ...entryOf(pkg, [range === undefined ? field : "peerDependencies", CORE]),
+  };
+  const installed = core ? { installed: core.version } : {};
+  if (range === undefined) {
+    return {
+      code: DiagnosticCode.MissingCoreRange,
+      title: `${pkg.name} declares no Core range`,
+      ...base,
+      versions: [{ package: CORE, ...installed, required: "a bounded range" }],
+      cause: edge
+        ? `${pkg.name} depends on Core in its ${field} but declares no Core range. Every Onyx package declares the Core versions it supports as a bounded range on ${CORE} in its peerDependencies.`
+        : `${pkg.name} must declare the Core versions it supports as a bounded range on ${CORE} in its peerDependencies.`,
+      fix: edge
+        ? `Use a release of ${pkg.name} that declares "${CORE}": "${suggestRange(undefined, core)}" in its peerDependencies, or ask its maintainers to declare it there instead of in ${field}.`
+        : `Declare "${CORE}": "${suggestRange(undefined, core)}" in peerDependencies.`,
+    };
+  } else if (!isBounded(range)) {
+    return {
+      code: DiagnosticCode.UnboundedCoreRange,
+      title: `${pkg.name} declares the unbounded Core range "${range}"`,
+      ...base,
+      versions: [{ package: CORE, ...installed, required: range }],
+      cause:
+        "A Core range must be a semver range with an upper bound, such as >=1.4.0 <2.0.0, so that no future major of Core is assumed to be compatible.",
+      fix: `Use a release of ${pkg.name} that declares a bounded range such as "${CORE}": "${suggestRange(range, core)}" in its peerDependencies, or ask its maintainers to.`,
+    };
+  } else {
+    return { pkg, range, core, base };
+  }
 }

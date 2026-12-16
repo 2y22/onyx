@@ -1,5 +1,3 @@
-// Usage: bun run release:bump <major|minor|patch|x.y.z> [notes.json]
-// Moves Core, the compiler and the CLI to one new exact version together, and refreshes bun.lock.
 import { bumpLockstep } from "./lockstep.ts";
 
 const [bump, file] = process.argv.slice(2);

@@ -16,14 +16,6 @@ import {
 } from "./onyx-packages.ts";
 import type { Release } from "./registry.ts";
 
-/**
- * Validates the dependencies each Onyx package declares (ADR-0009). A required dependency
- * (`dependencies`, or a peer not marked optional) must be installed; an optional one
- * (`optionalDependencies`, or an optional peer) may be absent. A dependency that is present must
- * satisfy its range when it is an Onyx package. Only declared dependencies are checked, so two
- * Extensions that don't declare each other are never judged against each other. Core itself is
- * the Core ranges check's.
- */
 export const onyxDependenciesCheck: Check = {
   name: "Onyx dependencies",
   prerequisite: false,
@@ -77,7 +69,6 @@ export function dependencyDiagnostics(
       });
       continue;
     }
-    // A spec that is no semver range (a tag, alias, file or git spec) has no range to judge.
     if (!coreEdge(target) || !semver.validRange(range)) continue;
     if (satisfiesWithConsent(target.version, range, pkg !== tree.root && consentsTo(tree, name)))
       continue;

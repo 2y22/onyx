@@ -9,7 +9,6 @@ const APP = "fixture-application";
 let store: string;
 let core15: string;
 let core20: string;
-/** A second tarball of Core 2.0.0, from another source, which Bun installs as its own copy. */
 let core20Elsewhere: string;
 const dirs: string[] = [];
 

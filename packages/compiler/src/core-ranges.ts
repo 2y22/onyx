@@ -18,11 +18,6 @@ import {
   unconsentedPrerelease,
 } from "./onyx-packages.ts";
 
-/**
- * Validates every Onyx package in the installed tree against the one Core the Application
- * installs: each declares a bounded Core range in its peerDependencies (ADR-0009). It reports,
- * and never re-pins, downgrades, disables or installs anything.
- */
 export const coreRangesCheck: Check = {
   name: "Core ranges",
   prerequisite: false,
@@ -38,7 +33,6 @@ export const coreRangesCheck: Check = {
   },
   run(context) {
     const tree = context.installedTree();
-    // The duplicate Core check runs first, so at most one copy is installed.
     const [installedCore] = tree.named(CORE);
     const diagnostics: Diagnostic[] = [];
     if (prereleaseConsent(tree) === "invalid")
@@ -59,7 +53,6 @@ export const coreRangesCheck: Check = {
       }
     }
 
-    // A package in a conflict is already reported by it, once.
     for (const { pkg, range, core, base } of declared.filter((d) => !conflicting.has(d))) {
       if (core && !satisfies(tree, CORE, core.version, range)) {
         const prerelease = unconsentedPrerelease(tree, CORE, core.version);
@@ -97,11 +90,9 @@ interface Declared {
   base: Pick<Diagnostic, "severity" | "path" | "location" | "declaration">;
 }
 
-/** Two Core ranges that no one Core satisfies, reported once, at a declaration the installed Core misses. */
 function conflict(first: Declared, second: Declared, tree: InstalledTree): Diagnostic {
   const core = first.core ?? second.core;
   const at = core && !satisfies(tree, CORE, core.version, first.range) ? first : second;
-  // Each chain ends at Core, with the range its last step declares.
   const chain = (d: Declared) => {
     const [path = []] = tree.pathsTo(d.pkg, 1);
     const edge = coreEdge(d.pkg);
@@ -172,7 +163,6 @@ export function coreRangeIssue(
   return undefined;
 }
 
-/** A range is bounded when it is valid semver and every alternative has an upper bound. */
 export function isBounded(range: string): boolean {
   if (!semver.validRange(range)) return false;
   return new semver.Range(range).set.every((alternative) =>
@@ -182,7 +172,6 @@ export function isBounded(range: string): boolean {
   );
 }
 
-/** A bounded range to suggest: from the range's own minimum, else from the installed Core, to the next major. */
 function suggestRange(range: string | undefined, core: InstalledPackage | undefined): string {
   const min = range && semver.validRange(range) ? semver.minVersion(range) : null;
   const lower =

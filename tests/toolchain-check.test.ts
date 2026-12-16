@@ -11,19 +11,16 @@ beforeEach(() => {
 });
 afterEach(() => removeDir(app));
 
-/** The CLI as if it ran from the Application's own install. */
 const localCli = (version: string) => ({
   version,
   manifestPath: join(app, "node_modules", "@onyx", "cli", "package.json"),
 });
 
-/** A CLI installed elsewhere, such as `bun add -g @onyx/cli`. */
 const globalCli = (version: string) => ({
   version,
   manifestPath: "/home/someone/.bun/install/global/node_modules/@onyx/cli/package.json",
 });
 
-// writeApplication puts the three pins on these lines of package.json, keys at column 5.
 const at = (line: number) => ({ file: "package.json", line, column: 5 });
 const CORE_PIN = at(6);
 const COMPILER_PIN = at(9);
@@ -151,7 +148,6 @@ describe("the toolchain check", () => {
   });
 
   test("a CLI from outside the project at another version refuses to check and names the local CLI", () => {
-    // The project is also broken, but the foreign CLI doesn't judge it.
     const spec = pinnedApplication("1.2.3");
     spec.pins.core = "^1.2.0";
     writeApplication(app, spec);

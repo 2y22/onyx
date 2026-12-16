@@ -22,16 +22,10 @@ interface Tool {
   name: string;
   kind: DependencyPin["kind"];
   pin: DependencyPin | undefined;
-  /** The exact version pinned, if the pin is exact. */
   exact: string | undefined;
   installed: string | undefined;
 }
 
-/**
- * Validates the project-local toolchain: Core, the compiler and the CLI pinned to one exact
- * version, installed at that version, and run through the project's own CLI. It reports, and
- * never re-pins, installs or substitutes a version.
- */
 export const toolchainCheck: Check = {
   name: "toolchain",
   prerequisite: true,
@@ -39,7 +33,6 @@ export const toolchainCheck: Check = {
   run(context) {
     const tools = toolsOf(context);
     const foreign = foreignCli(context, tools);
-    // A foreign CLI at another version would judge the project by rules it doesn't pin.
     if (foreign) return [foreign];
     return [...pinProblems(context, tools), ...installProblems(context, tools)];
   },
@@ -182,10 +175,6 @@ function installProblems(context: CheckContext, tools: Tool[]): Diagnostic[] {
   return diagnostics;
 }
 
-/**
- * The CLI is project-local when it is the package the project's install resolves to. A CLI from
- * elsewhere, such as a global install, may check only at the version the project pins.
- */
 function foreignCli(context: CheckContext, tools: Tool[]): Diagnostic | undefined {
   const local = join(context.projectDir, "node_modules", CLI, "package.json");
   if (realpathOrSelf(context.cli.manifestPath) === realpathOrSelf(local)) return undefined;
@@ -226,21 +215,18 @@ function versionFact(tool: Tool, required: string | undefined): VersionFact {
   };
 }
 
-/** The one exact version all three pins agree on, if they do. */
 function agreedPin(tools: Tool[]): string | undefined {
   const versions = new Set(tools.map((t) => t.exact));
   const [only] = versions;
   return versions.size === 1 ? only : undefined;
 }
 
-/** The one version all three pins or installs agree on, to suggest for a missing pin. */
 function agreedVersion(tools: Tool[]): string | undefined {
   const versions = new Set(tools.flatMap((t) => t.exact ?? t.installed ?? []));
   const [only] = versions;
   return versions.size === 1 ? only : undefined;
 }
 
-/** A suggestion for an inexact pin: the version installed, if it satisfies the authored spec. */
 function exactFrom(tool: Tool): string | undefined {
   const { installed, pin } = tool;
   if (!installed || !pin) return undefined;

@@ -28,7 +28,6 @@ function run(cmd: string[], cwd: string) {
   return result.stdout.toString();
 }
 
-/** Packs a workspace package the way it would be published and returns the tarball path. */
 function pack(dir: string, destination: string, flags: string[] = []): string {
   const before = new Set(readdirSync(destination));
   run(
@@ -40,10 +39,6 @@ function pack(dir: string, destination: string, flags: string[] = []): string {
   return join(destination, tarball);
 }
 
-/**
- * Packs every third-party package the three depend on, transitively, from the copy the
- * repository installed, and returns `file:` overrides for them.
- */
 function packExternalDependencies(destination: string): Record<string, string> {
   const overrides: Record<string, string> = {};
   const pending = Object.values(packageDirs).map((dir) => resolve(repoRoot, dir));
@@ -76,9 +71,6 @@ beforeAll(() => {
   const cli = `file:${pack(packageDirs.cli, tarballs)}`;
   const external = packExternalDependencies(tarballs);
 
-  // A fixture Application: Core at runtime, the compiler and CLI for development only.
-  // The overrides point the tarballs' exact internal dependencies at the same tarballs, and
-  // third-party dependencies at tarballs of their installed copies, so no registry is involved.
   app = join(work, "application");
   mkdirSync(app);
   writeJson(join(app, "package.json"), {
@@ -147,7 +139,6 @@ describe("a fixture Application", () => {
   }, 30_000);
 
   test("reports framework diagnostics from Core alone, with no observability package installed", () => {
-    // Runs after the production-only install above, so Core is the only package in node_modules.
     const packages = readdirSync(join(app, "node_modules")).filter((f) => !f.startsWith("."));
     expect(packages).toEqual(["@onyx"]);
     expect(installed()).toEqual(["core"]);

@@ -12,19 +12,13 @@ export type Tool = keyof typeof TOOLCHAIN;
 export const repoRoot = join(import.meta.dir, "..");
 export const repoPackage = (tool: Tool) => join(repoRoot, "packages", tool);
 
-/**
- * How one tool is installed in a fixture Application: a version writes a bare manifest at
- * `node_modules/<name>`, "repo" links the repository's own package there, and null leaves it out.
- */
 export type Install = string | "repo" | null;
 
 export interface ApplicationSpec {
-  /** The specs written to the Application's manifest; null leaves the tool undeclared. */
   pins: Record<Tool, string | null>;
   installed: Record<Tool, Install>;
 }
 
-/** Same exact version pinned and installed for all three tools. */
 export function pinnedApplication(version: string): ApplicationSpec {
   return {
     pins: { core: version, compiler: version, cli: version },
@@ -32,10 +26,6 @@ export function pinnedApplication(version: string): ApplicationSpec {
   };
 }
 
-/**
- * Writes the Application's package.json with Core under dependencies and the tools under
- * devDependencies, one entry per line, as `bun add` writes them.
- */
 export function writeApplication(dir: string, spec: ApplicationSpec): void {
   const deps = (tools: Tool[]) =>
     Object.fromEntries(

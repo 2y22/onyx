@@ -1,5 +1,3 @@
-// Compatibility evidence: which exact versions were tested together, with what outcome and from
-// which source. The format is docs/evidence.md; where `onyx check` reads it is ADR-0010.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import semver from "semver";
@@ -7,31 +5,22 @@ import type { InstalledPackage, InstalledTree } from "./installed-tree.ts";
 import type { ReleaseSource } from "./registry.ts";
 import { COMPILER } from "./toolchain.ts";
 
-/** The file an evidence source ships at its package root. */
 export const EVIDENCE_FILE = "onyx-evidence.json";
 
-/** Bumped only when a change to the format could break a reader or a writer. */
 export const EVIDENCE_SCHEMA_VERSION = 1;
 
-/** Who produced a result: Onyx's own release testing, or a package's author. */
 export type EvidenceSource = "onyx-verification" | "author-reported";
 
-/** One run of one package's tests against one exact combination. */
 export interface EvidenceRecord {
-  /** The package whose tests ran, and its exact version. */
   package: string;
   version: string;
-  /** The exact Core, compiler and CLI versions it ran with. */
   core: string;
   compiler: string;
   cli: string;
-  /** The exact Bun version it ran on. */
   bun: string;
-  /** The exact version of every Onyx Package it declares that was installed for the run. */
   dependencies?: Record<string, string>;
   outcome: "passed" | "failed";
   source: EvidenceSource;
-  /** Identifies the run that produced the result, such as a CI run URL. */
   run: string;
 }
 
@@ -74,12 +63,10 @@ export interface EvidenceFile {
   records: EvidenceRecord[];
 }
 
-/** A record and the file it was read from, relative to the Application. */
 export interface LocatedRecord extends EvidenceRecord {
   file: string;
 }
 
-/** Why an evidence file was not read, or which of its records were set aside. */
 export interface EvidenceProblem {
   file: string;
   cause: string;
@@ -113,11 +100,6 @@ export function parseEvidence(value: unknown):
   return { records, invalid: value.records.length - records.length, ...(snapshot && { snapshot }) };
 }
 
-/**
- * Reads the evidence an Application's installed tree carries, with no network access (ADR-0010):
- * the installed compiler's file holds Onyx's results, and an Onyx Package's own file holds its
- * author's results about that package alone. A missing file is no evidence, never a problem.
- */
 export function readEvidence(tree: InstalledTree, onyxPackages: InstalledPackage[]): Evidence {
   const evidence: Evidence = { records: [], problems: [] };
   const compiler = tree.root.dependencies.find((edge) => edge.name === COMPILER)?.target;

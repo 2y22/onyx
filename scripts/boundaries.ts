@@ -17,7 +17,6 @@ export type BoundaryRule =
 export interface BoundaryViolation {
   rule: BoundaryRule;
   package: string;
-  /** The offending dependency, import or field. */
   offender: string;
   message: string;
 }
@@ -38,7 +37,6 @@ interface WorkspacePackage {
   role: PackageRole | undefined;
 }
 
-/** The fields a consumer's install follows, and so the package's production path. */
 const PRODUCTION_DEPENDENCY_FIELDS = [
   "dependencies",
   "peerDependencies",
@@ -119,7 +117,6 @@ export function checkBoundaries(root: string): BoundaryViolation[] {
   return violations;
 }
 
-/** The package whose internals `specifier` reaches, or undefined when it stays on a public entry point. */
 function crossedBoundary(
   root: string,
   pkg: WorkspacePackage,
@@ -146,10 +143,6 @@ function isWithin(dir: string, path: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
-/**
- * Whether `subpath` ("." or "./x") is a public entry point under a package.json "exports" field.
- * Without "exports", only the package root is public.
- */
 function isExported(exports: unknown, subpath: string): boolean {
   const keys =
     exports && typeof exports === "object" && !Array.isArray(exports)
@@ -170,13 +163,11 @@ function isExported(exports: unknown, subpath: string): boolean {
 const SOURCE_GLOB = new Bun.Glob("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}");
 
 interface SourceImport {
-  /** Relative to the workspace root. */
   file: string;
   line: number;
   specifier: string;
 }
 
-/** Every module specifier a package's source files import or re-export, type-only ones included. */
 function* importsOf(root: string, pkg: WorkspacePackage): Generator<SourceImport> {
   const dir = join(root, pkg.path);
   for (const path of SOURCE_GLOB.scanSync({ cwd: dir, onlyFiles: true })) {
@@ -221,13 +212,8 @@ function readJson(path: string): any {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-/** Roles whose packages reach an Application's production install. */
 const PRODUCTION_ROLES: readonly PackageRole[] = ["core", "transport", "capability"];
 
-/**
- * Packs every production package, installs each one alone into an empty Application (offline, from
- * the tarballs of its declared Onyx dependencies only) and imports each of its entry points.
- */
 export function checkStandalone(root: string): BoundaryViolation[] {
   const packages = readWorkspace(root);
   const byName = new Map(packages.map((pkg) => [pkg.manifest.name, pkg]));
@@ -306,7 +292,6 @@ for (const specifier of ENTRIES) {
 console.log(JSON.stringify(failures));
 `;
 
-/** The importable specifiers of a package's "exports", leaving out subpath patterns and JSON files. */
 function entryPoints(manifest: Manifest): string[] {
   const { exports } = manifest;
   const keys =
@@ -321,7 +306,6 @@ function entryPoints(manifest: Manifest): string[] {
     .map((key) => manifest.name + key.slice(1));
 }
 
-/** The workspace packages an install of `pkg` brings in, `pkg` itself excluded. */
 function productionClosure(
   pkg: WorkspacePackage,
   byName: Map<string, WorkspacePackage>,

@@ -1,8 +1,3 @@
-// The verdict `onyx check` gives every relationship it validates: each Onyx Package against
-// Core, and against each Onyx Package it declares. Conflicts follow the rules of the Core ranges
-// and Onyx dependencies checks; every other relationship is tested or untested, from the
-// evidence (ADR-0010). Only conflicts fail, and those already fail as errors. A toolchain or a
-// duplicate Core failure stops the run first, so no verdict is given then.
 import semver from "semver";
 import { DiagnosticCode } from "./codes.ts";
 import { conflictingCoreRanges, coreRangeIssue } from "./core-ranges.ts";
@@ -21,34 +16,23 @@ import {
 
 export type Verdict = "tested" | "untested" | "conflict";
 
-/** One result that bears on a relationship, and where it was read. */
 export interface EvidenceCitation {
   source: EvidenceSource;
   run: string;
   file: string;
 }
 
-/** One relationship `onyx check` validated, and its verdict. */
 export interface Relationship {
-  /** The Onyx Package that declares the relationship, and its installed version. */
   package: string;
   version: string;
-  /** What it depends on: Core, or another Onyx Package. */
   dependency: string;
-  /** The installed version of the dependency; missing means not installed. */
   installed?: string;
-  /** The range the package declares for it; missing means none is declared. */
   required?: string;
-  /** The shortest dependency path from the Application to the package. */
   path: string[];
   verdict: Verdict;
-  /** For `tested`: every passing result for the exact combination. */
   evidence?: EvidenceCitation[];
-  /** For `untested`: what the evidence lacks. */
   gap?: string;
-  /** For `untested`: results for the exact combination that recorded a failure. */
   recordedFailures?: EvidenceCitation[];
-  /** For `conflict`: the codes of the error diagnostics that report it. */
   codes?: string[];
 }
 
@@ -61,12 +45,10 @@ export interface SnapshotComparison {
 
 export interface Compatibility {
   snapshot?: SnapshotComparison;
-  /** The running Bun, which is part of every combination. */
   bun: string;
   relationships: Relationship[];
 }
 
-/** Gives a verdict to every relationship in the installed tree, from `evidence`. */
 export function compatibilityVerdicts(
   tree: InstalledTree,
   evidence: Evidence,
@@ -173,7 +155,6 @@ function relationship(
   };
 }
 
-/** The installed exact version of every Onyx Package `pkg` declares, which its combination includes. */
 function onyxDependencies(pkg: InstalledPackage): Record<string, string> {
   const deps: Record<string, string> = {};
   for (const { name, target } of pkg.dependencies) {
@@ -182,11 +163,6 @@ function onyxDependencies(pkg: InstalledPackage): Record<string, string> {
   return deps;
 }
 
-/**
- * Whether the exact combination a package is installed in was tested: the package's version,
- * the Core, compiler and CLI, the running Bun and its Onyx dependencies, all exact. A recorded
- * failure for that combination keeps it untested, whatever else passed.
- */
 function judge(
   pkg: InstalledPackage,
   deps: Record<string, string>,
@@ -251,7 +227,6 @@ const SOURCE_LABEL: Record<EvidenceSource, string> = {
   "author-reported": "author-reported, not Onyx verification",
 };
 
-/** The human-readable form of the verdicts. It carries every fact the JSON carries. */
 export function renderCompatibility(compatibility: Compatibility): string {
   const lines = [`Compatibility on Bun ${compatibility.bun}:`];
   const snapshot = compatibility.snapshot;
@@ -281,7 +256,6 @@ export function renderCompatibility(compatibility: Compatibility): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** Counts the verdicts, such as "2 relationships tested, 1 untested", or "" when there are none. */
 export function summarizeCompatibility(compatibility: Compatibility): string {
   const counts = (["tested", "untested", "conflict"] as const)
     .map((verdict) => ({

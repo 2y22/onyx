@@ -9,14 +9,9 @@ import {
 } from "./installed-tree.ts";
 
 import { CORE } from "./toolchain.ts";
-/** The most dependency paths listed per copy; a large tree can reach one along very many. */
+
 const MAX_PATHS_PER_COPY = 20;
 
-/**
- * Rejects an installed tree with more than one physical copy of Core, even at one version,
- * because each copy is its own module instance. It reports, and never removes, adds or
- * re-links a copy.
- */
 export const duplicateCoreCheck: Check = {
   name: "duplicate Core",
   choices(_diagnostic, context) {
@@ -30,7 +25,6 @@ export const duplicateCoreCheck: Check = {
     const owners = tree.packages.filter(nestsACopy).flatMap((pkg) => planner.ownerOf(pkg) ?? []);
     return planner.choose(owners.map((edge) => ({ edge })));
   },
-  // Later checks compare packages with "the installed Core", which only means something once.
   prerequisite: true,
   run(context) {
     const tree = context.installedTree();
@@ -40,7 +34,6 @@ export const duplicateCoreCheck: Check = {
     const resolved = tree.root.dependencies.find((e) => e.name === CORE)?.target;
     const kept = resolved ?? (copies[0] as InstalledPackage);
     const extras = copies.filter((c) => c !== kept);
-    // The declarations that resolve to an extra copy: what brought each one in.
     const culprits = extras.flatMap((copy) =>
       [tree.root, ...tree.packages].flatMap((p) => p.dependencies.filter((e) => e.target === copy)),
     );
@@ -81,7 +74,6 @@ export const duplicateCoreCheck: Check = {
   },
 };
 
-/** Aligns or deduplicates whatever brought in each extra copy. Never offers a second Core. */
 function fixFor(
   tree: InstalledTree,
   kept: InstalledPackage,
@@ -104,7 +96,6 @@ function fixFor(
   });
   const all =
     steps.length <= 1 ? steps.join("") : `${steps.slice(0, -1).join("; ")}; and ${steps.at(-1)}`;
-  // Moving the Application to the extra copies' one version also leaves one Core.
   const versions = new Set(extras.map((c) => c.version));
   const [other] = versions;
   const fromPackagesOnly = culprits.every((e) => e.from !== tree.root);

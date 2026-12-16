@@ -26,7 +26,6 @@ afterEach(() => {
 
 const RUN = "https://ci.example/onyx/actions/runs/9";
 
-/** Runs the release matrix command as the release workflow does, against the fixture registry. */
 async function releaseMatrix(args: string[]) {
   const proc = Bun.spawn(
     [

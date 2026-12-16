@@ -34,7 +34,6 @@ const cli = (version: string) => ({
   manifestPath: join(app, "node_modules", "@onyx", "cli", "package.json"),
 });
 
-/** `onyx check` with upgrade choices, reading releases from the fixture registry. */
 async function check(spec: OnyxApplicationSpec, releases: FixtureRelease[]) {
   writeOnyxApplication(app, spec);
   registry.publish(...releases);
@@ -49,7 +48,6 @@ async function check(spec: OnyxApplicationSpec, releases: FixtureRelease[]) {
 const choicesOf = (diagnostics: Diagnostic[], code: string) =>
   diagnostics.find((d) => d.code === code)?.choices;
 
-/** The published side of the transitive conflict: A → X and B → Y, each with a newer release. */
 const transitiveReleases: FixtureRelease[] = [
   ...toolchainReleases("1.5.0", "1.6.0", "2.0.0", "2.1.0", "2.2.0-rc.1"),
   { name: "@acme/a", version: "1.0.0", dependencies: { "@acme/x": "1.0.0" } },

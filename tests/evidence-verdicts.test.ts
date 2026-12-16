@@ -17,12 +17,10 @@ const check = () =>
 
 const COMPILER_EVIDENCE = "node_modules/@onyx/compiler/onyx-evidence.json";
 
-/** Writes an evidence file, in format version 1, at `file` relative to the Application. */
 function writeEvidence(file: string, records: Record<string, unknown>[]): void {
   writeJson(join(app, file), { schema: "onyx.evidence", schemaVersion: 1, records });
 }
 
-/** A passing Onyx-verified record for `pkg` on Core, compiler and CLI 1.5.0 and the running Bun. */
 function record(pkg: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     package: pkg,
@@ -38,7 +36,6 @@ function record(pkg: string, extra: Record<string, unknown> = {}): Record<string
   };
 }
 
-/** Application → @acme/persistence (Core >=1.4.0 <2.0.0) on Core 1.5.0. */
 function persistenceApplication(): void {
   writeOnyxApplication(app, {
     core: "1.5.0",

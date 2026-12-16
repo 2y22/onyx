@@ -36,7 +36,6 @@ function application(dependencies: Record<string, string>, linker: Linker): stri
   return dir;
 }
 
-/** Each installed copy of `name`: its version, where it is and every path that reaches it. */
 function copies(tree: InstalledTree, name: string) {
   return tree.named(name).map((p) => ({
     version: p.version,
@@ -123,7 +122,6 @@ describe("the installed dependency tree", () => {
       peerDependencies: { "pkg-b": "1.0.0" },
       peerDependenciesMeta: { "pkg-b": { optional: true } },
     });
-    // pkg-b is installed only for pkg-d, so the Application's own node_modules doesn't hold it.
     const pkgD = pack(store, {
       name: "pkg-d",
       version: "1.0.0",

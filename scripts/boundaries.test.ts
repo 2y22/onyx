@@ -4,8 +4,6 @@ import { dirname, join } from "node:path";
 import { makeTempDir, removeDir, writeJson } from "../tests/fixture-workspace.ts";
 import { checkBoundaries, checkStandalone } from "./boundaries.ts";
 
-// Violating fixtures are built here, in temporary directories, and are never workspace packages.
-
 interface FixturePackage {
   manifest: Record<string, unknown>;
   sources?: Record<string, string>;

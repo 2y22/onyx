@@ -51,10 +51,16 @@ Core, the compiler and the CLI always carry one exact version. `onyx.lockstep` i
 To release a new version, bump all three together:
 
 ```sh
-bun run release:bump <major|minor|patch|x.y.z>
+bun run release:bump <major|minor|patch|x.y.z> [notes.json]
 ```
 
-The script rewrites the three versions and their internal dependencies, then refreshes `bun.lock`.
+The script rewrites the three versions and their internal dependencies, then refreshes `bun.lock`. Pass a JSON file keyed by package name to record breaking changes for this release, for example
+
+```json
+{ "@onyx/core": [{ "change": "Removed connect", "migration": "Call open instead" }] }
+```
+
+Each bump resets omitted packages to an empty list. Independently released packages supply the same list in `onyx.breakingChanges` in their own manifest. The Release workflow checks each change has migration guidance before uploading the release manifests.
 
 ## Release matrix
 
@@ -90,6 +96,12 @@ The first check validates the toolchain. It rejects a range or other inexact pin
 Later checks walk the installed dependency tree. Every **Onyx Package** in it must declare a bounded **Core Range** that the one installed Core satisfies, and its required Onyx dependencies must be installed within their ranges. Contradictory transitive ranges are reported once as a conflict, with both dependency paths. No prerelease satisfies a range without the Application's **Prerelease Consent** (`"onyx": { "prereleases": ["@onyx/core"] }`). How to declare all of these is in [docs/compatibility.md](docs/compatibility.md).
 
 Every relationship it validates, each Onyx Package against Core and against each Onyx Package it declares, gets a **Compatibility Verdict**: tested (naming the source of the results), untested (disclosing the gap in the evidence) or conflict. Only a conflict fails. After checking published Core Range history where available, the compiler judges tested combinations from **Compatibility Evidence** that is already installed: **Onyx Verification** in the compiler and **Author-reported Results** in each package. The format and the rules are in [docs/evidence.md](docs/evidence.md).
+
+## `onyx upgrade`
+
+Run `bunx onyx upgrade` in an installed Application to preview changes, or add `--json` for the diagnostic report and plans. An exact Ecosystem Snapshot ranks first, followed by combinations with Onyx Verification from the matrix, then those supported by declarations alone. Review the changes and migration guidance, then run `bunx onyx upgrade --apply <id>` with the ID from the preview. If the plan has changed, preview again.
+
+The command tries registry releases of direct Onyx Packages and the lockstep toolchain in temporary installs beside the Application. It runs Bun with lifecycle scripts disabled and checks the resulting tree with the same checks as `onyx check`. Only a successful apply replaces the manifest, `bun.lock` and installed dependencies. Packages that need install scripts may need a separate build. Migrations remain manual.
 
 ## Package boundaries
 

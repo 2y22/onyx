@@ -286,3 +286,15 @@ test("coordinates every required move without upgrading unrelated packages", asy
     "store",
   ]);
 });
+
+test("a stable upgrade includes migration guidance from a crossed candidate without offering it", async () => {
+  const note = { change: "Changed the default", migration: "Set the old value explicitly" };
+  registry.publish(
+    { ...adapter("2.0.0-rc.1"), onyx: { breakingChanges: [note] } },
+    adapter("2.0.0"),
+  );
+  const plans = await preview();
+  expect(plans).toMatchObject([
+    { changes: [{ to: "2.0.0" }], breakingChanges: [{ version: "2.0.0-rc.1", ...note }] },
+  ]);
+});

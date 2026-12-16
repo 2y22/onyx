@@ -271,14 +271,13 @@ async function guidance(changes: PackageChange[], source: ReleaseSource) {
   const notes: (Migration & { package: string; version: string })[] = [];
   for (const { package: name, from, to } of changes) {
     if (!to || !semver.valid(to)) continue;
-    for (const { version, manifest, prerelease } of await source.releases(name)) {
+    for (const { version, manifest } of await source.releases(name)) {
       if (
         from && semver.valid(from)
           ? semver.lte(version, from) || semver.gt(version, to)
           : version !== to
       )
         continue;
-      if (prerelease && version !== to && !semver.prerelease(to)) continue;
       const meta = manifest.onyx;
       if (
         !meta ||

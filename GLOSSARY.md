@@ -666,6 +666,42 @@ An independently versioned, optional capability maintained by Onyx and available
 **Ecosystem Snapshot**:
 An exact combination of Bun, **Core**, compiler, CLI and **First-party Package** versions that Onyx has tested together for a coordinated release.
 
+**Package Role**:
+What an Onyx package declares itself to be, which decides the package boundaries it must keep: **Core**, tooling (compiler, CLI, testing, generators, inspection), a transport (HTTP, SSE, WebSockets, RPC) or another capability.
+_Avoid_: package type, package kind
+
+**Onyx Package**:
+Any package in an **Application**'s installed tree that depends on **Core**, whether a **First-party Package** or a third-party one, direct or transitive.
+_Avoid_: plugin, Onyx module
+
+**Core Range**:
+The bounded range of **Core** versions an **Onyx Package** supports, such as `>=1.4.0 <2.0.0`. It is declared as the package's peer dependency on Core.
+_Avoid_: Core requirement, engine range
+
+**Prerelease Consent**:
+An **Application**'s explicit acceptance of prereleases for named packages. Without it, no prerelease satisfies any range.
+_Avoid_: prerelease opt-in flag, next channel
+
+**Compatibility Evidence**:
+A machine-readable record of one run that tested an exact combination together: an **Onyx Package** version, the **Core**, compiler and CLI versions, the Bun version and the versions of the Onyx Packages it declares, with the outcome and the source of the result.
+_Avoid_: test matrix entry, compatibility claim
+
+**Onyx Verification**:
+**Compatibility Evidence** that Onyx's own release testing produced. Only the installed compiler carries it.
+_Avoid_: official result, certified
+
+**Author-reported Result**:
+**Compatibility Evidence** that a package's own author produced, about that package alone. It is never presented as **Onyx Verification**.
+_Avoid_: community result, third-party verification
+
+**Compatibility Verdict**:
+What `onyx check` concludes about one relationship of an **Onyx Package**, with **Core** or with an Onyx Package it declares: tested, untested (with the gap in the evidence disclosed) or conflict. Only a conflict fails.
+_Avoid_: compatibility status, support level
+
+**Upgrade Choice**:
+A concrete, compatible way out of a rejected **Application**, computed from published releases: one dependency moved alone (individual), **Core**, compiler and CLI moved together (coordinated), or a dependency to replace or remove. It never adds a second Core or overrides a requirement.
+_Avoid_: suggestion, fix-it, resolution
+
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 

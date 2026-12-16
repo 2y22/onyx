@@ -1,0 +1,28 @@
+export const DiagnosticCode = {
+  UnreadableManifest: "ONYX2000",
+  InexactPin: "ONYX2001",
+  PinsDisagree: "ONYX2002",
+  StaleTools: "ONYX2003",
+  InstallDiffersFromPin: "ONYX2004",
+  MissingPin: "ONYX2005",
+  NotInstalled: "ONYX2006",
+  ForeignCli: "ONYX2007",
+  DuplicateCore: "ONYX2008",
+  MissingCoreRange: "ONYX2009",
+  UnboundedCoreRange: "ONYX2010",
+  CoreOutOfRange: "ONYX2011",
+  CoreRangeConflict: "ONYX2012",
+  MissingRequiredDependency: "ONYX2013",
+  DependencyOutOfRange: "ONYX2014",
+  InvalidPrereleaseConsent: "ONYX2015",
+  UnreadableEvidence: "ONYX2016",
+  NarrowedCoreRange: "ONYX2017",
+  ConformanceFailed: "ONYX2018",
+  UpgradeFailed: "ONYX2019",
+  StaleStarter: "ONYX2030",
+  StarterOffline: "ONYX2031",
+  StarterSnapshotUnavailable: "ONYX2032",
+  StarterDestination: "ONYX2033",
+} as const;
+
+export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

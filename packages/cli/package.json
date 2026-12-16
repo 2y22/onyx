@@ -1,0 +1,23 @@
+{
+  "name": "@onyx/cli",
+  "version": "0.0.0",
+  "description": "The local Onyx CLI. A development dependency; production launch does not need it.",
+  "type": "module",
+  "onyx": {
+    "breakingChanges": [],
+    "role": "tooling"
+  },
+  "bin": {
+    "onyx": "./src/bin.ts"
+  },
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@onyx/compiler": "0.0.0",
+    "@onyx/core": "0.0.0"
+  }
+}

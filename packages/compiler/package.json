@@ -1,0 +1,23 @@
+{
+  "name": "@onyx/compiler",
+  "version": "0.0.0",
+  "description": "The Onyx compiler. A development dependency; production launch does not need it.",
+  "type": "module",
+  "onyx": {
+    "breakingChanges": [],
+    "role": "tooling"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "onyx-evidence.json",
+    "src"
+  ],
+  "dependencies": {
+    "@humanwhocodes/momoa": "3.3.16",
+    "@onyx/core": "0.0.0",
+    "semver": "7.8.6"
+  }
+}

@@ -54,6 +54,7 @@ export function compatibilityVerdicts(
   tree: InstalledTree,
   evidence: Evidence,
   bun: string,
+  narrowed?: ReadonlyMap<InstalledPackage, unknown>,
 ): Compatibility {
   const [core] = tree.named(CORE);
   const [compiler] = tree.named("@onyx/compiler");
@@ -75,6 +76,7 @@ export function compatibilityVerdicts(
     else if (conflicting.has(pkg)) coreCodes.push(DiagnosticCode.CoreRangeConflict);
     else if (pkgCore && !satisfies(tree, CORE, pkgCore.version, range))
       coreCodes.push(DiagnosticCode.CoreOutOfRange);
+    if (narrowed?.has(pkg)) coreCodes.push(DiagnosticCode.NarrowedCoreRange);
     relationships.push(
       relationship(pkg, CORE, pkgCore?.version, range, path, coreCodes, combination),
     );

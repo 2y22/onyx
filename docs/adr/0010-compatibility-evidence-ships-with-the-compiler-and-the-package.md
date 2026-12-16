@@ -4,7 +4,7 @@
 
 ## Considered Options
 
-- **Fetch a published matrix from a URL or the registry at check time.** Rejected: a verdict must never need network access, and the same Application would get different verdicts offline, in CI and in the editor.
+- **Fetch a published matrix from a URL or the registry at check time.** Rejected: evidence must remain available offline, and the same Application would get different verdicts offline, in CI and in the editor.
 - **Ship Onyx Verification inside Core.** Rejected: Core is on every production path, and evidence is development-only data that would add bytes to every install of a Worker.
 - **Ship Onyx Verification inside each First-party Package's tarball.** Rejected: evidence produced after a package's release can't be added to its published tarball, and the package's own file would need a second trust level that a third-party package could imitate.
 - **Let each record's `source` field decide its trust, wherever the file is.** Rejected: any installed package could then claim Onyx Verification.

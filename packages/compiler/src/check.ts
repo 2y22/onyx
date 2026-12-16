@@ -1,9 +1,10 @@
 import type { Diagnostic, UpgradeChoice } from "@onyx/core";
 import { DiagnosticCode } from "./codes.ts";
+import { narrowedCoreRanges } from "./core-range-narrowing.ts";
 import { coreRangesCheck } from "./core-ranges.ts";
 import { duplicateCoreCheck } from "./duplicate-core.ts";
 import { type EvidenceProblem, readEvidence } from "./evidence.ts";
-import { type InstalledTree, readInstalledTree } from "./installed-tree.ts";
+import { type InstalledPackage, type InstalledTree, readInstalledTree } from "./installed-tree.ts";
 import { type ApplicationManifest, MANIFEST_FILE, readManifest } from "./manifest.ts";
 import { onyxDependenciesCheck } from "./onyx-dependencies.ts";
 import { onyxPackages } from "./onyx-packages.ts";
@@ -70,7 +71,8 @@ export interface CheckResult {
 
 /** Runs the checks of `onyx check` against the Application in `projectDir`. Never changes it. */
 export function checkApplication(projectDir: string, options: RunChecksOptions): CheckResult {
-  const { found, compatibility } = run(projectDir, options);
+  const { found, verdicts } = run(projectDir, options);
+  const compatibility = verdicts?.();
   return { diagnostics: found.map((f) => f.diagnostic), ...(compatibility && { compatibility }) };
 }
 
@@ -83,7 +85,13 @@ export async function checkWithChoices(
   projectDir: string,
   options: CheckWithChoicesOptions,
 ): Promise<CheckResult> {
-  const { context, found, compatibility } = run(projectDir, options);
+  const { context, found, verdicts } = run(projectDir, options);
+  const narrowed =
+    context && verdicts && (options.checks ?? defaultChecks).includes(coreRangesCheck)
+      ? await narrowedCoreRanges(context.installedTree(), options.releases)
+      : new Map<InstalledPackage, Diagnostic>();
+  for (const diagnostic of narrowed.values()) found.push({ check: coreRangesCheck, diagnostic });
+  const compatibility = verdicts?.(narrowed);
   let engine: Planner | undefined;
   const choiceContext = context && {
     ...context,
@@ -120,7 +128,11 @@ interface Found {
 function run(
   projectDir: string,
   options: RunChecksOptions,
-): { context?: CheckContext; found: Found[]; compatibility?: Compatibility } {
+): {
+  context?: CheckContext;
+  found: Found[];
+  verdicts?: (narrowed?: ReadonlyMap<InstalledPackage, Diagnostic>) => Compatibility;
+} {
   let manifest: ApplicationManifest;
   try {
     manifest = readManifest(projectDir);
@@ -148,7 +160,11 @@ function run(
   const installed = context.installedTree();
   const evidence = readEvidence(installed, onyxPackages(installed));
   found.push(...evidence.problems.map((p) => ({ diagnostic: unreadableEvidence(p) })));
-  return { context, found, compatibility: compatibilityVerdicts(installed, evidence, Bun.version) };
+  return {
+    context,
+    found,
+    verdicts: (narrowed) => compatibilityVerdicts(installed, evidence, Bun.version, narrowed),
+  };
 }
 
 /** Evidence that can't be read counts as none, so it warns and never fails the check. */

@@ -312,6 +312,66 @@ describe("--json and human output", () => {
   });
 });
 
+async function onyxAsync(args: string[], env: Record<string, string>) {
+  const bin = join(app, "node_modules", "@onyx", "cli", "src", "bin.ts");
+  const proc = Bun.spawn([process.execPath, "--no-install", bin, ...args], {
+    cwd: app,
+    env,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    proc.stdout.text(),
+    proc.stderr.text(),
+    proc.exited,
+  ]);
+  return { exitCode, stdout, stderr };
+}
+
+test("rejects a third-party patch that narrowed its Core Range even when installed Core fits", async () => {
+  writeApplication(app, linkedApplication());
+  const name = "@acme/widget";
+  const previous = "<100.0.0";
+  const current = "<99.0.0";
+  const registry = startFixtureRegistry([
+    onyxRelease(name, "1.1.0", previous),
+    onyxRelease(name, "1.1.1", current),
+  ]);
+  try {
+    addPackages(
+      app,
+      { "@acme/a": "1.0.0" },
+      {
+        "node_modules/@acme/a": { name: "@acme/a", dependencies: { [name]: "1.1.1" } },
+        "node_modules/@acme/widget": onyxPackage(name, current, { version: "1.1.1" }),
+      },
+    );
+    const json = await onyxAsync(["check", "--json"], registryEnv(registry));
+    expect(json.exitCode).toBe(1);
+    const report = JSON.parse(json.stdout);
+    expect(report.diagnostics).toMatchObject([
+      {
+        code: "ONYX2017",
+        severity: "error",
+        location: { file: "node_modules/@acme/widget/package.json" },
+        path: ["fixture-application", "@acme/a", name],
+        declaration: '"@onyx/core": "<99.0.0"',
+        versions: [{ package: name, installed: "1.1.1" }],
+      },
+    ]);
+    expect(report.compatibility.relationships).toMatchObject([
+      { package: name, verdict: "conflict", codes: ["ONYX2017"] },
+    ]);
+    const human = await onyxAsync(["check"], registryEnv(registry));
+    for (const fact of [`${name} 1.1.0`, `${name} 1.1.1`, previous, current]) {
+      expect(human.stderr).toContain(fact);
+      expect(JSON.stringify(report.diagnostics)).toContain(fact);
+    }
+  } finally {
+    registry.stop();
+  }
+});
+
 describe("onyx check upgrade choices", () => {
   let registry: FixtureRegistry;
   beforeEach(() => {
@@ -336,23 +396,6 @@ describe("onyx check upgrade choices", () => {
     );
   });
   afterEach(() => registry.stop());
-
-  async function onyxAsync(args: string[], env: Record<string, string>) {
-    const bin = join(app, "node_modules", "@onyx", "cli", "src", "bin.ts");
-    const proc = Bun.spawn([process.execPath, "--no-install", bin, ...args], {
-      cwd: app,
-      env,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [stdout, stderr, exitCode] = await Promise.all([
-      proc.stdout.text(),
-      proc.stderr.text(),
-      proc.exited,
-    ]);
-    return { exitCode, stdout, stderr };
-  }
-
   test("reads choices from the configured registry, in JSON and human output", async () => {
     const json = await onyxAsync(["check", "--json"], registryEnv(registry));
     expect(json.exitCode).toBe(1);

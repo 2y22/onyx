@@ -205,3 +205,24 @@ test("a patch cannot make a writable member readonly", async () => {
     (await release("1.0.1", "export interface Options {readonly url:string}")).stderr,
   ).toContain("incompatible Options.url");
 });
+
+test("0.x releases are not treated as stable and require no deprecation before 1.0.0", async () => {
+  await publish("0.1.0", original);
+  await publish("0.2.0", "export const open = 1;");
+  expect(await release("1.0.0", "export {}")).toEqual({ exitCode: 0, stderr: "" });
+});
+
+test("a JSON entry point cannot be removed in a minor but may be removed in a major", async () => {
+  writeJson(join(work, "meta.json"), { ok: true });
+  expect(
+    await release("1.0.0", original, { ".": "./index.ts", "./meta.json": "./meta.json" }),
+  ).toEqual({ exitCode: 0, stderr: "" });
+  registry.publish(JSON.parse(readFileSync(join(work, "onyx-api", "package.json"), "utf8")));
+  const minor = await release("1.1.0", original, { ".": "./index.ts" });
+  expect(minor.exitCode).toBe(1);
+  expect(minor.stderr).toContain("./meta.json");
+  expect(await release("2.0.0", original, { ".": "./index.ts" })).toEqual({
+    exitCode: 0,
+    stderr: "",
+  });
+});

@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Diagnostic } from "@onyx/core";
 import semver from "semver";
 import { runChecks } from "./check.ts";
 import { isBounded } from "./core-ranges.ts";
@@ -19,6 +20,8 @@ import {
   type EvidenceSource,
   isSnapshot,
 } from "./evidence.ts";
+import { readPackageTree } from "./installed-tree.ts";
+import { dependencyDiagnostics } from "./onyx-dependencies.ts";
 import { CORE, satisfiesWithConsent } from "./onyx-packages.ts";
 import type { ReleaseSource } from "./registry.ts";
 
@@ -75,11 +78,13 @@ export interface MatrixOptions {
   env: Readonly<Record<string, string | undefined>>;
   run: string;
   source: EvidenceSource;
+  candidates?: boolean;
 }
 
 export interface CombinationResult extends Combination {
   status: "passed" | "failed" | "not-run";
   reason?: string;
+  diagnostics?: Diagnostic[];
 }
 
 export interface MatrixResult {
@@ -100,7 +105,9 @@ export async function testRelease(dir: string, options: MatrixOptions): Promise<
       manifest,
       `${subject} declares no bounded Core Range (${range ?? "none"}), so it can't be tested`,
     );
-  const combinations = await selectCombinations(range, options.releases);
+  const combinations = (await selectCombinations(range, options.releases)).filter(
+    (c) => options.candidates !== false || c.mandatory,
+  );
   if (!combinations.some((c) => c.mandatory))
     return untestable(
       manifest,
@@ -205,6 +212,12 @@ async function runCombination(
       `${JSON.stringify(pinned(manifest, combination), null, 2)}\n`,
     );
     const install = await spawn([process.execPath, "install"], work, options.env);
+    const tree = readPackageTree(work);
+    const diagnostics = dependencyDiagnostics(tree, tree.root, dir);
+    if (diagnostics.length)
+      return {
+        result: { ...notRun(diagnostics.map((d) => d.title).join(", ")).result, diagnostics },
+      };
     if (install.exitCode !== 0) return notRun(`bun install failed: ${install.output.trim()}`);
     const test = await spawn([process.execPath, "run", "test"], work, options.env);
     const outcome = test.exitCode === 0 ? "passed" : "failed";

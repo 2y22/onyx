@@ -60,6 +60,12 @@ export interface InstalledTree {
 
 /** Reads the tree installed in `projectDir`, or throws if its package.json can't be read. */
 export function readInstalledTree(projectDir: string): InstalledTree {
+  return walk(projectDir, true);
+}
+export function readPackageTree(dir: string) {
+  return walk(dir, false);
+}
+function walk(projectDir: string, application: boolean): InstalledTree {
   const rootDir = realpathSync(projectDir);
   const byDir = new Map<string, InstalledPackage>();
   const load = (dir: string): InstalledPackage | undefined => {
@@ -87,7 +93,7 @@ export function readInstalledTree(projectDir: string): InstalledTree {
   while (queue.length > 0) {
     const pkg = queue.shift() as InstalledPackage;
     if (pkg !== root) packages.push(pkg);
-    for (const { name, spec, kind, optional } of declared(pkg, pkg === root)) {
+    for (const { name, spec, kind, optional } of declared(pkg, application && pkg === root)) {
       const found = resolvePackageDir(pkg.dir, name);
       const target = found === undefined ? undefined : load(found);
       pkg.dependencies.push({ from: pkg, name, spec, kind, optional, target });

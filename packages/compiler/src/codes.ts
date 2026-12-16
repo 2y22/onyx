@@ -37,7 +37,8 @@ export const DiagnosticCode = {
   /** An evidence file, or some of its records, can't be read; what it describes counts as untested. */
   UnreadableEvidence: "ONYX2016",
   NarrowedCoreRange: "ONYX2017",
-  UpgradeFailed: "ONYX2018",
+  ConformanceFailed: "ONYX2018",
+  UpgradeFailed: "ONYX2019",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

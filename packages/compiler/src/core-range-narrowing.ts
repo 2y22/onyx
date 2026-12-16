@@ -65,16 +65,26 @@ export async function narrowedCoreRanges(tree: InstalledTree, releases: ReleaseS
       throw error;
     });
     if (!previous) continue;
-    narrowed.set(pkg, {
-      code: DiagnosticCode.NarrowedCoreRange,
-      severity: "error",
-      title: `${name} ${version} narrowed its Core Range to ${range}`,
-      path: pathTo(tree, pkg),
-      ...entryOf(pkg, ["peerDependencies", CORE]),
-      versions: [{ package: name, installed: version }],
-      cause: `${name} ${previous.version} supported Core ${previous.coreRange}. Dropping stable Core support requires a major package release.`,
-      fix: `Use a release of ${name} that preserves support for ${previous.coreRange}, or ask its maintainers to restore that range.`,
-    });
+    narrowed.set(pkg, narrowingDiagnostic(pkg, range, previous, pathTo(tree, pkg)));
   }
   return narrowed;
+}
+
+export function narrowingDiagnostic(
+  pkg: InstalledPackage,
+  range: string,
+  previous: { version: string; coreRange: string },
+  path: string[],
+): Diagnostic {
+  const { name, version } = pkg;
+  return {
+    code: DiagnosticCode.NarrowedCoreRange,
+    severity: "error",
+    title: `${name} ${version} narrowed its Core Range to ${range}`,
+    path,
+    ...entryOf(pkg, ["peerDependencies", CORE]),
+    versions: [{ package: name, installed: version }],
+    cause: `${name} ${previous.version} supported Core ${previous.coreRange}. Dropping stable Core support requires a major package release.`,
+    fix: `Use a release of ${name} that preserves support for ${previous.coreRange}, or ask its maintainers to restore that range.`,
+  };
 }

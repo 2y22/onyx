@@ -9,6 +9,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { writeFixturePackage } from "./fixture-package.ts";
+import { registryEnv, startFixtureRegistry, toolchainReleases } from "./fixture-registry.ts";
 import { makeTempDir, removeDir, writeJson } from "./fixture-workspace.ts";
 
 const repoRoot = join(import.meta.dir, "..");
@@ -110,6 +112,28 @@ describe("a fixture Application", () => {
   test("gets Core, the compiler and the CLI from a full install", () => {
     expect(installed()).toEqual(["cli", "compiler", "core"]);
     expect(existsSync(join(app, "node_modules", ".bin", "onyx"))).toBe(true);
+  });
+
+  test("the packed CLI runs conformance with only published package contents", async () => {
+    const registry = startFixtureRegistry(toolchainReleases("1.4.0"));
+    try {
+      const cwd = writeFixturePackage(work, "@acme/jobs", "1.x");
+      const child = Bun.spawn(
+        [process.execPath, "--no-install", join(app, "node_modules/.bin/onyx"), "conformance"],
+        { cwd, env: { ...env, ...registryEnv(registry) }, stdout: "pipe", stderr: "pipe" },
+      );
+      const [exit, out, err] = await Promise.all([
+        child.exited,
+        child.stdout.text(),
+        child.stderr.text(),
+      ]);
+      expect(exit, err).toBe(0);
+      expect(out).toContain("1.4.0");
+      expect(out).toContain("passed");
+      expect(await Bun.file(join(cwd, "onyx-evidence.json")).exists()).toBe(true);
+    } finally {
+      registry.stop();
+    }
   });
 
   test("gets neither the compiler nor the CLI from a production-only install, and still imports Core", async () => {

@@ -10,11 +10,13 @@ import {
 } from "@onyx/compiler";
 import { diagnosticReport, renderDiagnostics } from "@onyx/core";
 import manifest from "../package.json" with { type: "json" };
+import { conformance } from "./conformance.ts";
 
 const USAGE = `onyx ${manifest.version}
 Usage:
   onyx check [--json]   Validate the Application in the current directory.
   onyx upgrade [--apply <id>] [--json]   Preview or apply a compatible upgrade.
+  onyx conformance [--candidates] [--run <id>] [--json]
   onyx --version`;
 
 /** The running CLI, so the toolchain check can tell the project's own CLI from a foreign one. */
@@ -98,6 +100,8 @@ if (command === "--version" || command === "-v") {
     }
     process.exitCode = report.ok ? 0 : 1;
   }
+} else if (command === "conformance") {
+  process.exitCode = await conformance(rest);
 } else if (command === "check") {
   process.exitCode = await check(rest);
 } else {

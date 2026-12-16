@@ -1,6 +1,6 @@
 # Framework diagnostics
 
-Every Onyx command reports problems as framework diagnostics. The model lives in **Core** (`packages/core/src/diagnostics.ts`) and has no dependencies, so diagnostics never need an observability package. The format follows [Onyx — Development, build integrity and inspection](https://github.com/2y22/onyx/issues/192) § Failures and diagnostics. The decision behind it is [ADR-0005](adr/0005-versioned-diagnostic-report-with-stable-codes.md).
+Every Onyx command reports problems as framework diagnostics. The model lives in **Core** (`packages/core/src/diagnostics.ts`) and has no dependencies, so diagnostics never need an observability package. The format follows [Onyx — Development, build integrity and inspection](https://github.com/2y22/onyx/issues/192) § Failures and diagnostics. The decision behind it is [ADR-0006](adr/0006-versioned-diagnostic-report-with-stable-codes.md).
 
 ## Fields
 
@@ -48,4 +48,4 @@ Append new codes; never renumber, reuse or remove one. `ONYX20xx` is the toolcha
 | `ONYX2004` | toolchain | The installed version differs from the manifest's exact pin.                                                                                                   |
 | `ONYX2005` | toolchain | The manifest doesn't declare one of the three.                                                                                                                 |
 | `ONYX2006` | toolchain | One of the three is pinned but not installed.                                                                                                                  |
-| `ONYX2007` | toolchain | A CLI from outside the project, at a version other than the project's pin, refuses to check ([ADR-0006](adr/0006-project-local-cli-identified-by-install.md)). |
+| `ONYX2007` | toolchain | A CLI from outside the project, at a version other than the project's pin, refuses to check ([ADR-0007](adr/0007-project-local-cli-identified-by-install.md)). |

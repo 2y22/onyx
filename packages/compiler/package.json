@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "description": "The Onyx compiler. A development dependency; production launch does not need it.",
   "type": "module",
+  "onyx": {
+    "role": "tooling"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./package.json": "./package.json"

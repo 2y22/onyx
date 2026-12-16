@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "description": "The local Onyx CLI. A development dependency; production launch does not need it.",
   "type": "module",
+  "onyx": {
+    "role": "tooling"
+  },
   "bin": {
     "onyx": "./src/bin.ts"
   },

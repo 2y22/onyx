@@ -8,7 +8,7 @@ A Bun workspace that holds the three lockstep packages of Onyx:
 | `packages/compiler` | `@onyx/compiler`           | The compiler. A development dependency only.           |
 | `packages/cli`      | `@onyx/cli`                | The local CLI (`onyx`). A development dependency only. |
 
-Production launch needs neither the compiler nor the CLI. Capability packages such as HTTP or Persistence belong to their own specifications and are not part of this workspace.
+Each package declares its **Package Role** (`onyx.role`: `core` for Core, `tooling` for the compiler and the CLI). Production launch needs neither the compiler nor the CLI. Capability packages such as HTTP or Persistence belong to their own specifications and are not part of this workspace.
 
 ## Setup
 
@@ -30,9 +30,10 @@ This is the only command CI runs (`.github/workflows/ci.yml`, on every pull requ
 
 1. deletes `node_modules` and runs a clean `bun install --frozen-lockfile`;
 2. runs `bun run check:workspace`, the lockstep check (below);
-3. runs `bun run lint`, which is `biome ci --error-on-warnings` (lint and format);
-4. runs `bun run typecheck`, which is `tsc --noEmit` on TypeScript 7;
-5. runs `bun test`, including a production-only install of a fixture Application built from packed tarballs.
+3. runs `bun run check:boundaries`, the package boundaries check (below);
+4. runs `bun run lint`, which is `biome ci --error-on-warnings` (lint and format);
+5. runs `bun run typecheck`, which is `tsc --noEmit` on TypeScript 7;
+6. runs `bun test`, including a production-only install of a fixture Application built from packed tarballs.
 
 Run `bun run format` to apply Biome's fixes.
 
@@ -65,6 +66,10 @@ bunx onyx check --json   # a versioned machine-readable report on stdout
 ```
 
 The first check validates the toolchain. It rejects a range or other inexact pin, pins that disagree, installed versions that differ from each other or from the pins, and a CLI from outside the project (such as a global install) at a version other than the pin. When it fails, no later check runs. `onyx check` reports and never re-pins, installs or substitutes a version. The diagnostic format, its codes and how to add a check are in [docs/diagnostics.md](docs/diagnostics.md).
+
+## Package boundaries
+
+`bun run check:boundaries` (`scripts/boundaries.ts`) fails when a workspace package declares no **Package Role** or crosses a boundary: Core depending on another Onyx package, an import of another package's internals, tooling on a production path, a capability depending on a transport, or a production package that doesn't install and load with only its declared dependencies. The rules for package authors, including what to do when a package needs something only internals offer, are in [docs/package-boundaries.md](docs/package-boundaries.md).
 
 ## Renaming the packages
 

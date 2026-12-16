@@ -9,6 +9,7 @@ const bun = process.execPath;
 const steps: [string, string[]][] = [
   ["clean install with the frozen lockfile", [bun, "install", "--frozen-lockfile"]],
   ["lockstep check", [bun, "run", "check:workspace"]],
+  ["package boundaries check", [bun, "run", "check:boundaries"]],
   ["lint and format", [bun, "run", "lint"]],
   ["type-check", [bun, "run", "typecheck"]],
   ["tests", [bun, "test"]],

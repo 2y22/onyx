@@ -77,6 +77,14 @@ describe("registry release metadata", () => {
     ).rejects.toBeInstanceOf(RegistryUnavailable);
   });
 
+  test("once the registry fails, later reads fail without asking it again", async () => {
+    registry.failWith(500);
+    const source = registryReleases({ default: { url: registry.url } });
+    await expect(source.releases("@acme/adapter")).rejects.toBeInstanceOf(RegistryUnavailable);
+    await expect(source.releases("@acme/other")).rejects.toBeInstanceOf(RegistryUnavailable);
+    expect(registry.requests).toHaveLength(1);
+  });
+
   test("sends a configured token as a bearer token", async () => {
     await registryReleases({ default: { url: registry.url, token: "s3cret" } }).releases(
       "@acme/adapter",

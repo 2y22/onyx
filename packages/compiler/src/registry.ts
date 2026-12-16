@@ -92,8 +92,22 @@ export function registryReleases(
 ): ReleaseSource {
   const timeoutMs = options.timeoutMs ?? 10_000;
   const cache = new Map<string, Promise<readonly Release[]>>();
+  const failed = new Map<string, RegistryUnavailable>();
   const read = async (name: string): Promise<readonly Release[]> => {
     const endpoint = endpointFor(config, name);
+    const failure = failed.get(endpoint.url);
+    if (failure) throw failure;
+    try {
+      return await fetchReleases(name, endpoint);
+    } catch (error) {
+      if (error instanceof RegistryUnavailable) failed.set(endpoint.url, error);
+      throw error;
+    }
+  };
+  const fetchReleases = async (
+    name: string,
+    endpoint: RegistryEndpoint,
+  ): Promise<readonly Release[]> => {
     const url = `${endpoint.url}${name.replace("/", "%2f")}`;
     let response: Response;
     try {

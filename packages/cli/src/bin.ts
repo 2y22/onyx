@@ -1,6 +1,12 @@
 #!/usr/bin/env bun
 import { join } from "node:path";
-import { checkApplication, renderCompatibility, summarizeCompatibility } from "@onyx/compiler";
+import {
+  checkWithChoices,
+  readRegistryConfig,
+  registryReleases,
+  renderCompatibility,
+  summarizeCompatibility,
+} from "@onyx/compiler";
 import { diagnosticReport, renderDiagnostics } from "@onyx/core";
 import manifest from "../package.json" with { type: "json" };
 
@@ -15,13 +21,17 @@ const runningCli = {
   manifestPath: join(import.meta.dir, "..", "package.json"),
 };
 
-function check(options: string[]): number {
+async function check(options: string[]): Promise<number> {
   const unknown = options.find((o) => o !== "--json");
   if (unknown !== undefined) {
     console.error(`Unknown option "${unknown}".\n${USAGE}`);
     return 2;
   }
-  const { diagnostics, compatibility } = checkApplication(process.cwd(), { cli: runningCli });
+  const projectDir = process.cwd();
+  const { diagnostics, compatibility } = await checkWithChoices(projectDir, {
+    cli: runningCli,
+    releases: registryReleases(readRegistryConfig(projectDir)),
+  });
   // The verdicts join the diagnostic report as an optional field, so its schemaVersion holds.
   const report = {
     ...diagnosticReport("check", diagnostics),
@@ -53,7 +63,7 @@ const [command, ...rest] = process.argv.slice(2);
 if (command === "--version" || command === "-v") {
   console.log(manifest.version);
 } else if (command === "check") {
-  process.exitCode = check(rest);
+  process.exitCode = await check(rest);
 } else {
   console.error(USAGE);
   process.exitCode = 2;

@@ -116,6 +116,19 @@ function renderDiagnostic(d: Diagnostic): string {
     const at = p.directory === undefined ? "" : ` at ${p.directory}`;
     lines.push(`  via ${p.path.join(" → ")}: ${facts}${at}`);
   }
-  lines.push(`  cause: ${d.cause}`, `  fix: ${d.fix}`);
+  lines.push(`  cause: ${d.cause}`, `  fix: ${d.fix}`, ...renderChoices(d.choices));
   return `${lines.join("\n")}\n`;
+}
+
+function renderChoices(choices: UpgradeChoices | undefined): string[] {
+  if (!choices) return [];
+  if (choices.status === "unavailable") return [`  choices unavailable: ${choices.reason}`];
+  if (choices.choices.length === 0) return ["  choices: no published release resolves this"];
+  return choices.choices.map((c) => {
+    const label = c.older ? `${c.kind}, older release` : c.kind;
+    const changes = c.changes
+      .map((p) => `${p.package} ${p.from ?? "not installed"} → ${p.to ?? "removed"}`)
+      .join("; ");
+    return `  choice (${label}): ${c.title} [${changes}]`;
+  });
 }

@@ -58,7 +58,7 @@ The script rewrites the three versions and their internal dependencies, then ref
 
 ## Release matrix
 
-A package release must [preserve stable Core support](docs/compatibility.md#preserve-stable-core-support) and pass the release matrix, run by the Release workflow (`.github/workflows/release.yml`, started by hand) or locally:
+A package release must [preserve the public API](docs/compatibility.md#preserve-the-public-api), [preserve stable Core support](docs/compatibility.md#preserve-stable-core-support) and pass the release matrix, run by the Release workflow (`.github/workflows/release.yml`, started by hand) or locally:
 
 ```sh
 bun run release:matrix coordinated <version>         # test the workspace at its lockstep version

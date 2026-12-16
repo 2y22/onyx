@@ -1,9 +1,24 @@
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import semver from "semver";
+import { runChecks } from "./check.ts";
 import { isBounded } from "./core-ranges.ts";
-import type { EvidenceRecord, EvidenceSource } from "./evidence.ts";
+import {
+  type EcosystemSnapshot,
+  type EvidenceRecord,
+  type EvidenceSource,
+  isSnapshot,
+} from "./evidence.ts";
 import { CORE, satisfiesWithConsent } from "./onyx-packages.ts";
 import type { ReleaseSource } from "./registry.ts";
 
@@ -285,4 +300,76 @@ async function spawn(
     proc.exited,
   ]);
   return { exitCode, output: `${stdout}${stderr}` };
+}
+
+export async function testCoordinatedRelease(
+  root: string,
+  version: string,
+  dirs: readonly string[],
+  options: Pick<MatrixOptions, "run" | "env">,
+): Promise<EcosystemSnapshot> {
+  const tool = (name: string) => {
+    const manifest = readManifest(join(root, "packages", name));
+    if (manifest.name !== `@onyx/${name}` || manifest.version !== version)
+      throw new Error(`Expected @onyx/${name} ${version}`);
+    return manifest.version;
+  };
+  const snapshot = {
+    core: tool("core"),
+    compiler: tool("compiler"),
+    cli: tool("cli"),
+    bun: Bun.version,
+    run: options.run,
+    packages: Object.fromEntries(
+      dirs.map((dir) => {
+        const { name, version } = readManifest(dir);
+        return [name, version];
+      }),
+    ),
+  };
+  if (!isSnapshot(snapshot) || Object.keys(snapshot.packages).length !== dirs.length)
+    throw new Error("An Ecosystem Snapshot requires unique packages and exact versions");
+  const app = mkdtempSync(join(tmpdir(), "onyx-coordinated-"));
+  try {
+    const imports: string[] = [];
+    for (const dir of [
+      join(root, "packages/core"),
+      join(root, "packages/compiler"),
+      join(root, "packages/cli"),
+      ...dirs,
+    ]) {
+      const { name } = readManifest(dir);
+      if (!/^(?:@[a-z0-9_-][a-z0-9._-]*\/)?[a-z0-9_-][a-z0-9._-]*$/i.test(name))
+        throw new Error(`Invalid package name ${name}`);
+      const link = join(app, "node_modules", name);
+      mkdirSync(dirname(link), { recursive: true });
+      symlinkSync(dir, link, "dir");
+      if (name !== CLI) imports.push(`import ${JSON.stringify(name)};`);
+    }
+    writeFileSync(
+      join(app, "package.json"),
+      JSON.stringify({
+        name: "onyx-coordinated-release",
+        dependencies: { [CORE]: version, ...snapshot.packages },
+        devDependencies: { [COMPILER]: version, [CLI]: version },
+        onyx: { prereleases: [CORE, ...Object.keys(snapshot.packages)] },
+      }),
+    );
+    const errors = runChecks(app, {
+      cli: { version, manifestPath: join(root, "packages/cli/package.json") },
+    }).filter((d) => d.severity === "error");
+    if (errors.length)
+      throw new Error(errors.map((d) => `${d.code} ${d.title}: ${d.cause}`).join("\n"));
+    const load = await spawn(
+      [process.execPath, "--no-install", "-e", imports.join("\n")],
+      app,
+      options.env,
+    );
+    if (load.exitCode !== 0) throw new Error(load.output);
+  } finally {
+    rmSync(app, { recursive: true, force: true });
+  }
+  const suite = await spawn([process.execPath, "test"], root, options.env);
+  if (suite.exitCode !== 0) throw new Error(`Integration tests failed\n${suite.output}`);
+  return snapshot;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type FixtureRegistry,
@@ -167,4 +167,27 @@ test("a minor cannot turn a runtime export into a type-only re-export", async ()
   await publish("1.0.0", 'export { Client } from "./model.ts";');
   const result = await release("1.1.0", 'export type { Client } from "./model.ts";');
   expect(result.stderr).toContain("Client");
+});
+
+test("coordinated API recording preserves the compiler's Ecosystem Snapshot", async () => {
+  const snapshot = { core: "1.0.0", packages: [] };
+  writeJson(join(work, "package.json"), { onyx: { lockstep: { compiler: "packages/compiler" } } });
+  const dir = join(work, "packages/compiler");
+  mkdirSync(dir, { recursive: true });
+  writeJson(join(dir, "package.json"), {
+    name: "@onyx/compiler",
+    version: "1.0.0",
+    onyx: { snapshot },
+    exports: "./index.ts",
+  });
+  writeFileSync(join(dir, "index.ts"), original);
+  const proc = Bun.spawn(
+    [process.execPath, join(import.meta.dir, "release-api.ts"), "coordinated", "1.0.0"],
+    { cwd: work, env: registryEnv(registry), stderr: "pipe" },
+  );
+  expect(await proc.stderr.text()).toBe("");
+  expect(await proc.exited).toBe(0);
+  const staged = await Bun.file(join(work, "onyx-api/packages/compiler/package.json")).json();
+  expect(staged.onyx.snapshot).toEqual(snapshot);
+  expect(staged.onyx.api.entries["."]).toBe("./index.d.ts");
 });

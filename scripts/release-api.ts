@@ -297,12 +297,15 @@ async function check(dir: string, root: string) {
 try {
   const [trigger, target] = process.argv.slice(2);
   if (trigger === "package" && target) await check(resolve(target), process.cwd());
-  else if (trigger === "core-candidate" && target) {
-    const root = join(import.meta.dir, "..");
+  else if ((trigger === "core-candidate" || trigger === "coordinated") && target) {
+    const root = trigger === "coordinated" ? process.cwd() : join(import.meta.dir, "..");
     const workspace = await Bun.file(join(root, "package.json")).json();
     for (const dir of Object.values<string>(workspace.onyx.lockstep))
       await check(join(root, dir), root);
-  } else throw new Error("Usage: release:api package <dir> | core-candidate <version>");
+  } else
+    throw new Error(
+      "Usage: release:api package <dir> | core-candidate <version> | coordinated <version>",
+    );
 } catch (error) {
   console.error("release blocked:", error instanceof Error ? error.message : error);
   process.exitCode = 1;

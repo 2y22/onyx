@@ -17,6 +17,7 @@ export {
   runChecks,
 } from "./check.ts";
 export { DiagnosticCode } from "./codes.ts";
+export { checkCoreRangeNarrowing } from "./core-range-narrowing.ts";
 export { coreRangesCheck, isBounded } from "./core-ranges.ts";
 export { duplicateCoreCheck } from "./duplicate-core.ts";
 export {

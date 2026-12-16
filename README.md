@@ -70,6 +70,12 @@ For a coordinated release, the workflow checks and loads the workspace combinati
 
 For a package release, the matrix tests the package against its minimum Core, the latest stable Core of each supported major and the current Core candidates, each with the matching compiler and CLI, records every combination that ran in `packages/compiler/onyx-evidence.json`, and exits unsuccessfully when the release is blocked. The workflow ends in a dry run; publishing to a registry stays a human step. The rules are [ADR-0012](docs/adr/0012-release-matrix-tests-a-package-source-against-core-combinations.md).
 
+## Start an Application
+
+The starter ships with each coordinated CLI release. From an installed CLI, run `onyx new service` to create a new directory pinned to the release's tested [Ecosystem Snapshot](docs/evidence.md#ecosystem-snapshots). In that directory, use the Bun version in `packageManager`, run `bun install`, then `bunx onyx check` and `bun main.ts`.
+
+If a newer tested release is available, the starter stops before writing and offers exact versions. Use `onyx new service --release 1.5.0` to select a specific release. Offline, the starter warns and can use only its own compiler's snapshot. To accept Core candidates, add `--prerelease @onyx/core`. Repeat the option for each additional package whose [Prerelease Consent](docs/compatibility.md#consent-to-prereleases) the starter should write into the Application.
+
 ## `onyx check`
 
 An Application pins Core, the compiler and the CLI to one exact version in its `package.json` (Core under `dependencies`, the other two under `devDependencies`). Run the project-local CLI from the Application's directory:

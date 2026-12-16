@@ -78,7 +78,7 @@ One record is one run of one package's tests against one exact combination.
 | `source`       | yes      | `onyx-verification` or `author-reported`.                                                                                                                                  |
 | `run`          | yes      | Identifies the run that produced the result, such as a CI run URL.                                                                                                         |
 
-- **Writers** (the release matrix of #260, the Ecosystem Snapshots of #261 and the conformance suite of #263) record only combinations that actually ran, one record per run. A writer never records a combination that didn't run.
+- **Writers** (the release matrix of [ADR-0012](adr/0012-release-matrix-tests-a-package-source-against-core-combinations.md), the Ecosystem Snapshots of #261 and the conformance suite of #263) record only combinations that actually ran, one record per run, through `recordEvidence`. A writer never records a combination that didn't run.
 - **Readers** ignore unknown fields, so a later addition, such as a list of Ecosystem Snapshots, is an optional field and keeps `schemaVersion` 1. A record missing a required field, or with one of the wrong type, is set aside.
 - `schemaVersion` changes only when a change could break a reader or a writer, such as removing a field or changing its meaning. A compiler reads only the version it knows. It sets aside a file in any other version, and everything in it counts as untested.
 - The types and validator are `EvidenceFile`, `EvidenceRecord` and `parseEvidence` from `@onyx/compiler`.

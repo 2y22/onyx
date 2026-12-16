@@ -45,7 +45,7 @@ By default no prerelease satisfies any range, not even `>=2.1.0-rc.0 <3.0.0`. An
 
 With **Prerelease Consent**, a prerelease of a listed package satisfies every range it lies inside. Consent to one package isn't consent to another, and only the Application can give it: no dependency can consent on its behalf, so Onyx testing a release candidate never opts an Application in. Any value other than a list of package names fails (`ONYX2015`) and consents to nothing.
 
-Checks and commands that judge versions (upgrade choices, the release matrix, `onyx upgrade`) use the same rule, through `satisfies` in `packages/compiler/src/onyx-packages.ts`.
+Checks and commands that judge versions (upgrade choices, the release matrix, `onyx upgrade`) use the same rule, through `satisfies` in `packages/compiler/src/onyx-packages.ts`. The release matrix, which has no Application, consents to Core prereleases for its own testing only, through `satisfiesWithConsent`.
 
 ## What `onyx check` never does
 

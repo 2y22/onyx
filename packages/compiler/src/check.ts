@@ -1,5 +1,7 @@
 import type { Diagnostic } from "@onyx/core";
 import { DiagnosticCode } from "./codes.ts";
+import { duplicateCoreCheck } from "./duplicate-core.ts";
+import { type InstalledTree, readInstalledTree } from "./installed-tree.ts";
 import { type ApplicationManifest, MANIFEST_FILE, readManifest } from "./manifest.ts";
 import { toolchainCheck } from "./toolchain.ts";
 
@@ -15,6 +17,8 @@ export interface CheckContext {
   projectDir: string;
   manifest: ApplicationManifest;
   cli: RunningCli;
+  /** The installed dependency tree, read on first use and shared by every check. */
+  installedTree(): InstalledTree;
 }
 
 /** One step of `onyx check` and `onyx build`. */
@@ -29,7 +33,7 @@ export interface Check {
  * The checks in the order they run. The toolchain check comes first: every later check
  * relies on the project-local Core, compiler and CLI being one exact version.
  */
-export const defaultChecks: readonly Check[] = [toolchainCheck];
+export const defaultChecks: readonly Check[] = [toolchainCheck, duplicateCoreCheck];
 
 export interface RunChecksOptions {
   cli: RunningCli;
@@ -44,7 +48,16 @@ export function runChecks(projectDir: string, options: RunChecksOptions): Diagno
   } catch (error) {
     return [unreadableManifest(error)];
   }
-  const context: CheckContext = { projectDir, manifest, cli: options.cli };
+  let tree: InstalledTree | undefined;
+  const context: CheckContext = {
+    projectDir,
+    manifest,
+    cli: options.cli,
+    installedTree: () => {
+      tree ??= readInstalledTree(projectDir);
+      return tree;
+    },
+  };
   const diagnostics: Diagnostic[] = [];
   for (const check of options.checks ?? defaultChecks) {
     const found = check.run(context);

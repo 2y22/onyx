@@ -16,6 +16,21 @@ export interface VersionFact {
   required?: string;
 }
 
+/**
+ * One dependency path that reaches an installed package, for problems that involve several, such
+ * as two copies of a package or two chains whose requirements conflict.
+ */
+export interface DependencyPathFact {
+  /** Package names from the Application to the installed package. */
+  path: string[];
+  /** The installed version at the end of the path; missing means not installed. */
+  installed?: string;
+  /** The range the last step of the path requires. */
+  required?: string;
+  /** Where the package is installed, relative to the project root. */
+  directory?: string;
+}
+
 export type Severity = "error" | "warning";
 
 export interface Diagnostic {
@@ -30,6 +45,8 @@ export interface Diagnostic {
   /** The affected dependency path, from the Application to the package at fault. */
   path?: string[];
   versions?: VersionFact[];
+  /** Every dependency path involved, when the problem spans more than one. */
+  dependencyPaths?: DependencyPathFact[];
   cause: string;
   /** A concrete change that resolves the problem. */
   fix: string;
@@ -73,6 +90,14 @@ function renderDiagnostic(d: Diagnostic): string {
       ...(v.required === undefined ? [] : [`required ${v.required}`]),
     ];
     lines.push(`  ${v.package}: ${parts.join(", ")}`);
+  }
+  for (const p of d.dependencyPaths ?? []) {
+    const facts = [
+      p.installed === undefined ? "not installed" : `installed ${p.installed}`,
+      ...(p.required === undefined ? [] : [`required ${p.required}`]),
+    ].join(", ");
+    const at = p.directory === undefined ? "" : ` at ${p.directory}`;
+    lines.push(`  via ${p.path.join(" → ")}: ${facts}${at}`);
   }
   lines.push(`  cause: ${d.cause}`, `  fix: ${d.fix}`);
   return `${lines.join("\n")}\n`;

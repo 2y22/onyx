@@ -37,3 +37,44 @@ export function writeTree(dir: string, spec: TreeSpec): void {
     symlinkSync(relative(dirname(join(dir, path)), join(dir, target)), join(dir, path), "dir");
   }
 }
+
+export interface OnyxApplicationSpec {
+  /** The exact version Core, the compiler and the CLI are pinned and installed at. */
+  core: string;
+  /** The Application's own dependencies besides Core. */
+  dependencies?: Record<string, string>;
+  /** The Application's `onyx` key. */
+  onyx?: unknown;
+  /** Further installed packages, hoisted under `node_modules`, keyed by directory. */
+  installed?: Record<string, PackageSpec>;
+}
+
+/**
+ * An Application whose toolchain passes, with Core, the compiler and the CLI at one exact
+ * version, plus the given Onyx and other packages installed by hand under the hoisted layout.
+ */
+export function writeOnyxApplication(dir: string, spec: OnyxApplicationSpec): void {
+  writeTree(dir, {
+    application: {
+      name: "fixture-application",
+      ...(spec.onyx === undefined ? {} : { onyx: spec.onyx }),
+      dependencies: { "@onyx/core": spec.core, ...spec.dependencies },
+      devDependencies: { "@onyx/compiler": spec.core, "@onyx/cli": spec.core },
+    },
+    installed: {
+      "node_modules/@onyx/core": { name: "@onyx/core", version: spec.core },
+      "node_modules/@onyx/compiler": { name: "@onyx/compiler", version: spec.core },
+      "node_modules/@onyx/cli": { name: "@onyx/cli", version: spec.core },
+      ...spec.installed,
+    },
+  });
+}
+
+/** An Onyx package: one that declares its Core range as a peer dependency on Core. */
+export function onyxPackage(name: string, coreRange: string, extra: Partial<PackageSpec> = {}): PackageSpec {
+  return {
+    name,
+    ...extra,
+    peerDependencies: { "@onyx/core": coreRange, ...extra.peerDependencies },
+  };
+}

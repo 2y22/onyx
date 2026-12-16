@@ -49,3 +49,5 @@ Append new codes; never renumber, reuse or remove one. `ONYX20xx` is the toolcha
 | `ONYX2005` | toolchain | The manifest doesn't declare one of the three.                                                                                                                 |
 | `ONYX2006` | toolchain | One of the three is pinned but not installed.                                                                                                                  |
 | `ONYX2007` | toolchain | A CLI from outside the project, at a version other than the project's pin, refuses to check ([ADR-0007](adr/0007-project-local-cli-identified-by-install.md)). |
+| `ONYX2008` | core-ranges | An Onyx package depends on Core but declares no Core range in its `peerDependencies` ([ADR-0008](adr/0008-core-range-is-a-bounded-peer-dependency.md)). |
+| `ONYX2009` | core-ranges | An Onyx package's Core range is not a semver range with an upper bound, such as `>=1.4.0`, `*` or `workspace:*`. |

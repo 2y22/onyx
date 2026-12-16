@@ -69,3 +69,39 @@ export function readManifest(projectDir: string): ApplicationManifest {
 function member(object: ObjectNode, key: string): MemberNode | undefined {
   return object.members.find((m) => m.name.type === "String" && m.name.value === key);
 }
+
+/** An authored manifest entry and where it is. */
+export interface ManifestEntry {
+  location: SourceLocation;
+  /** The entry as written, for example `"@onyx/core": ">=1.4.0 <2.0.0"`. */
+  declaration: string;
+}
+
+/**
+ * Locates the member at `keys` (such as `["peerDependencies", "@onyx/core"]`) in the manifest at
+ * `path`, reporting it as `file`. Undefined when the manifest has no such member.
+ */
+export function locateEntry(path: string, file: string, keys: string[]): ManifestEntry | undefined {
+  let text: string;
+  let node: ObjectNode;
+  try {
+    text = readFileSync(path, "utf8");
+    const body = parse(text).body;
+    if (body.type !== "Object") return undefined;
+    node = body;
+  } catch {
+    return undefined;
+  }
+  let found: MemberNode | undefined;
+  for (const key of keys) {
+    found = member(node, key);
+    if (!found) return undefined;
+    if (found.value.type === "Object") node = found.value;
+    else if (key !== keys.at(-1)) return undefined;
+  }
+  if (!found) return undefined;
+  return {
+    location: { file, line: found.loc.start.line, column: found.loc.start.column },
+    declaration: text.slice(found.loc.start.offset, found.loc.end.offset),
+  };
+}

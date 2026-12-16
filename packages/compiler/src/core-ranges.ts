@@ -1,0 +1,89 @@
+import { join } from "node:path";
+import type { Diagnostic } from "@onyx/core";
+import semver from "semver";
+import type { Check } from "./check.ts";
+import { DiagnosticCode } from "./codes.ts";
+import { INSTALLED_DEPENDENCY_FIELDS, type InstalledPackage } from "./installed-tree.ts";
+import { locateEntry } from "./manifest.ts";
+import { TOOLCHAIN } from "./toolchain.ts";
+
+const CORE = "@onyx/core";
+/** Core and the tools the toolchain check pins exactly; they declare no Core range. */
+const EXEMPT = new Set<string>(TOOLCHAIN.map((t) => t.name));
+
+/**
+ * Validates every Onyx package in the installed tree against the one Core the Application
+ * installs: each declares a bounded Core range in its peerDependencies (ADR-0008). It reports,
+ * and never re-pins, downgrades, disables or installs anything.
+ */
+export const coreRangesCheck: Check = {
+  name: "core-ranges",
+  prerequisite: false,
+  run(context) {
+    const tree = context.tree();
+    const appCore = tree.dependency(tree.application, CORE);
+    const diagnostics: Diagnostic[] = [];
+    for (const pkg of tree.packages) {
+      if (EXEMPT.has(pkg.name)) continue;
+      const field = coreField(pkg);
+      if (!field) continue;
+      const core = tree.dependency(pkg, CORE) ?? appCore;
+      const range = pkg.manifest.peerDependencies?.[CORE];
+      const base = {
+        severity: "error" as const,
+        path: tree.pathTo(pkg),
+        ...entry(pkg, [range === undefined ? field : "peerDependencies", CORE]),
+      };
+      const installed = core ? { installed: core.version } : {};
+      if (range === undefined) {
+        diagnostics.push({
+          code: DiagnosticCode.MissingCoreRange,
+          title: `${pkg.name} declares no Core range`,
+          ...base,
+          versions: [{ package: CORE, ...installed, required: "a bounded range" }],
+          cause: `${pkg.name} depends on Core in its ${field} but declares no Core range. Every Onyx package declares the Core versions it supports as a bounded range on ${CORE} in its peerDependencies.`,
+          fix: `Use a release of ${pkg.name} that declares "${CORE}": "${suggestRange(undefined, core)}" in its peerDependencies, or ask its maintainers to declare it there instead of in ${field}.`,
+        });
+      } else if (!isBounded(range)) {
+        diagnostics.push({
+          code: DiagnosticCode.UnboundedCoreRange,
+          title: `${pkg.name} declares the unbounded Core range "${range}"`,
+          ...base,
+          versions: [{ package: CORE, ...installed, required: range }],
+          cause:
+            "A Core range must be a semver range with an upper bound, such as >=1.4.0 <2.0.0, so that no future major of Core is assumed to be compatible.",
+          fix: `Use a release of ${pkg.name} that declares a bounded range such as "${CORE}": "${suggestRange(range, core)}" in its peerDependencies, or ask its maintainers to.`,
+        });
+      }
+    }
+    return diagnostics;
+  },
+};
+
+/** The first installed dependency field that names Core, which makes the package an Onyx package. */
+function coreField(pkg: InstalledPackage): string | undefined {
+  return INSTALLED_DEPENDENCY_FIELDS.find((field) => pkg.manifest[field]?.[CORE] !== undefined);
+}
+
+/** A range is bounded when it is valid semver and every alternative has an upper bound. */
+export function isBounded(range: string): boolean {
+  if (!semver.validRange(range)) return false;
+  return new semver.Range(range).set.every((alternative) =>
+    alternative.some(
+      (c) => c.operator === "<" || c.operator === "<=" || (c.operator === "" && c.value !== ""),
+    ),
+  );
+}
+
+/** A bounded range to suggest: from the range's own minimum, else from the installed Core, to the next major. */
+function suggestRange(range: string | undefined, core: InstalledPackage | undefined): string {
+  const min = range && semver.validRange(range) ? semver.minVersion(range) : null;
+  const lower =
+    min && semver.gt(min, "0.0.0") ? min : (semver.parse(core?.version) ?? semver.parse("1.0.0"));
+  if (!lower) return ">=1.0.0 <2.0.0";
+  return `>=${lower.major}.${lower.minor}.${lower.patch} <${lower.major + 1}.0.0`;
+}
+
+function entry(pkg: InstalledPackage, keys: string[]) {
+  return locateEntry(join(pkg.dir, "package.json"), pkg.manifestFile, keys) ?? {};
+}

@@ -18,6 +18,10 @@ export const DiagnosticCode = {
   NotInstalled: "ONYX2006",
   /** A CLI from outside the project, at a version other than the project's pin, refuses to check. */
   ForeignCli: "ONYX2007",
+  /** An Onyx package depends on Core but declares no Core range in its peerDependencies. */
+  MissingCoreRange: "ONYX2008",
+  /** An Onyx package's Core range is not a semver range with an upper bound. */
+  UnboundedCoreRange: "ONYX2009",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

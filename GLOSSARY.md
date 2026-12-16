@@ -670,6 +670,18 @@ An exact combination of Bun, **Core**, compiler, CLI and **First-party Package**
 What an Onyx package declares itself to be, which decides the package boundaries it must keep: **Core**, tooling (compiler, CLI, testing, generators, inspection), a transport (HTTP, SSE, WebSockets, RPC) or another capability.
 _Avoid_: package type, package kind
 
+**Onyx Package**:
+Any package in an **Application**'s installed tree that depends on **Core**, whether a **First-party Package** or a third-party one, direct or transitive.
+_Avoid_: plugin, Onyx module
+
+**Core Range**:
+The bounded range of **Core** versions an **Onyx Package** supports, such as `>=1.4.0 <2.0.0`. It is declared as the package's peer dependency on Core.
+_Avoid_: Core requirement, engine range
+
+**Prerelease Consent**:
+An **Application**'s explicit acceptance of prereleases for named packages. Without it, no prerelease satisfies any range.
+_Avoid_: prerelease opt-in flag, next channel
+
 **Infrastructure Adapter**:
 An implementation of a shared Onyx infrastructure contract for a specific provider. A **Module** can expose independently configured instances through distinct **Bindings**.
 

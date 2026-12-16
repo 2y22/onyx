@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runChecks } from "../packages/compiler/src/index.ts";
 import type { Diagnostic } from "../packages/core/src/index.ts";
@@ -334,4 +335,15 @@ describe("Prerelease Consent", () => {
       expect(rest.map((d) => d.code)).toEqual(["ONYX2011"]);
     },
   );
+});
+
+test("never downgrades, re-pins or removes anything: a failing check leaves the Application untouched", () => {
+  writeOnyxApplication(app, contradiction());
+  const snapshot = () =>
+    [...new Bun.Glob("**/package.json").scanSync({ cwd: app, dot: true })]
+      .sort()
+      .map((file) => [file, readFileSync(join(app, file), "utf8")]);
+  const before = snapshot();
+  expect(check("1.5.0").length).toBeGreaterThan(0);
+  expect(snapshot()).toEqual(before);
 });

@@ -29,6 +29,25 @@ onyx check: no problems found; 1 relationship tested, 1 untested.
 
 Each relationship is `{ package, version, dependency, installed?, required?, path, verdict }`, plus `evidence` (tested), `gap` and `recordedFailures` (untested) or `codes` (conflict). Each citation is `{ source, run, file }`.
 
+## Ecosystem Snapshots
+
+A coordinated release identifies its **Ecosystem Snapshot** by its lockstep version. The compiler's version 1 evidence file can carry one optional `snapshot` alongside `records`. It names the passing integration run, the running Bun and exact versions, for example
+
+```json
+{
+  "core": "1.5.0",
+  "compiler": "1.5.0",
+  "cli": "1.5.0",
+  "bun": "1.4.5",
+  "packages": { "@onyx/jobs": "2.0.0" },
+  "run": "https://github.com/2y22/onyx/actions/runs/9"
+}
+```
+
+Only an exact match of Bun, the pinned toolchain and the entire set of installed Onyx Package names and versions supplies Onyx Verification from this run. Conflicts and recorded failures still take precedence. With any difference, `compatibility.snapshot.outside` lists changed, missing and extra versions and the usual relationship evidence decides each verdict. A subset has no claim to have run together.
+
+The release command also copies the same value to `onyx.snapshot` in the compiler manifest. This lets upgrade and starter tooling retrieve an older release through `releaseSnapshot(source, version)` from `@onyx/compiler` without installing it. It returns `undefined` for missing, invalid or mismatched metadata and propagates registry outages. Callers select the exact version under the Application's Prerelease Consent rules. Offline checks trust only the installed compiler evidence ([ADR-0010](adr/0010-compatibility-evidence-ships-with-the-compiler-and-the-package.md)).
+
 ## Where evidence is read
 
 `onyx check` reads only files already installed, so a verdict never needs network access:
@@ -79,6 +98,6 @@ One record is one run of one package's tests against one exact combination.
 | `run`          | yes      | Identifies the run that produced the result, such as a CI run URL.                                                                                                         |
 
 - **Writers** (the release matrix of [ADR-0012](adr/0012-release-matrix-tests-a-package-source-against-core-combinations.md), the Ecosystem Snapshots of #261 and the conformance suite of #263) record only combinations that actually ran, one record per run, through `recordEvidence`. A writer never records a combination that didn't run.
-- **Readers** ignore unknown fields, so a later addition, such as a list of Ecosystem Snapshots, is an optional field and keeps `schemaVersion` 1. A record missing a required field, or with one of the wrong type, is set aside.
+- **Readers** ignore unknown fields, so a later addition, such as an Ecosystem Snapshot, is an optional field and keeps `schemaVersion` 1. A record missing a required field, or with one of the wrong type, is set aside.
 - `schemaVersion` changes only when a change could break a reader or a writer, such as removing a field or changing its meaning. A compiler reads only the version it knows. It sets aside a file in any other version, and everything in it counts as untested.
 - The types and validator are `EvidenceFile`, `EvidenceRecord` and `parseEvidence` from `@onyx/compiler`.

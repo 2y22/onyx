@@ -20,6 +20,7 @@ export { DiagnosticCode } from "./codes.ts";
 export { coreRangesCheck, isBounded } from "./core-ranges.ts";
 export { duplicateCoreCheck } from "./duplicate-core.ts";
 export {
+  type EcosystemSnapshot,
   EVIDENCE_FILE,
   EVIDENCE_SCHEMA_VERSION,
   type EvidenceFile,
@@ -27,6 +28,7 @@ export {
   type EvidenceSource,
   parseEvidence,
   recordEvidence,
+  releaseSnapshot,
 } from "./evidence.ts";
 export {
   type DependencyEdge,
@@ -57,6 +59,7 @@ export {
   type MatrixOptions,
   type MatrixResult,
   selectCombinations,
+  testCoordinatedRelease,
   testCoreCandidate,
   testRelease,
 } from "./release-matrix.ts";
@@ -67,6 +70,7 @@ export {
   type EvidenceCitation,
   type Relationship,
   renderCompatibility,
+  type SnapshotComparison,
   summarizeCompatibility,
   type Verdict,
 } from "./verdicts.ts";

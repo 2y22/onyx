@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       trigger:
-        description: "package: release one package; core-candidate: prepare a Core release candidate"
+        description: "package: release one package; core-candidate: prepare a Core release candidate; coordinated: test the workspace together"
         type: choice
-        options: [package, core-candidate]
+        options: [package, core-candidate, coordinated]
         required: true
       target:
-        description: "package: the package's directory; core-candidate: the candidate's Core version"
+        description: "package: the package's directory; core-candidate or coordinated: the Core version"
         type: string
         required: true
 
@@ -35,11 +35,20 @@ jobs:
           TARGET: ${{ inputs.target }}
         run: bun run release:matrix "$TRIGGER" "$TARGET"
       - name: Publish the recorded combinations
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.trigger != 'coordinated' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: onyx-evidence
           path: packages/compiler/onyx-evidence.json
+          if-no-files-found: error
+      - name: Publish the Ecosystem Snapshot with its compiler metadata
+        if: ${{ success() && inputs.trigger == 'coordinated' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coordinated-compiler
+          path: |
+            packages/compiler/onyx-evidence.json
+            packages/compiler/package.json
           if-no-files-found: error
 
   release:
@@ -50,6 +59,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
+      - name: Restore the Ecosystem Snapshot before packing the compiler
+        if: ${{ inputs.trigger == 'coordinated' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coordinated-compiler
+          path: packages/compiler
       - name: Pack without publishing
         env:
           TRIGGER: ${{ inputs.trigger }}

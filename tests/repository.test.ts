@@ -27,3 +27,40 @@ test("the release workflow reaches its dry-run release only after the release ma
   const everyRun = Object.keys(workflow.jobs).flatMap(runs).join("\n");
   expect(everyRun).not.toMatch(/\bpublish\b/);
 });
+
+test("the coordinated release passes the tested compiler evidence and metadata to the pack job only on success", async () => {
+  const workflow = Bun.YAML.parse(
+    await Bun.file(join(repoRoot, ".github/workflows/release.yml")).text(),
+  ) as {
+    on: { workflow_dispatch: { inputs: { trigger: { options: string[] } } } };
+    jobs: Record<
+      string,
+      {
+        steps: {
+          uses?: string;
+          run?: string;
+          if?: string;
+          with?: { path: string; name: string };
+        }[];
+      }
+    >;
+  };
+  expect(workflow.on.workflow_dispatch.inputs.trigger.options).toContain("coordinated");
+  const upload = workflow.jobs["release-matrix"]?.steps.find(
+    (step) => step.with?.name === "coordinated-compiler",
+  );
+  expect(upload?.if).toContain("success() && inputs.trigger == 'coordinated'");
+  expect(upload?.with?.path.trim().split("\n")).toEqual([
+    "packages/compiler/onyx-evidence.json",
+    "packages/compiler/package.json",
+  ]);
+  const steps = workflow.jobs.release?.steps ?? [];
+  const download = steps.findIndex(
+    (step) =>
+      step.uses?.startsWith("actions/download-artifact@") &&
+      step.with?.name === "coordinated-compiler" &&
+      step.with.path === "packages/compiler",
+  );
+  expect(download).toBeGreaterThanOrEqual(0);
+  expect(download).toBeLessThan(steps.findIndex((step) => step.run?.includes("bun pm pack")));
+});

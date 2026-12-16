@@ -41,7 +41,8 @@ async function check(options: string[]): Promise<number> {
     console.log(JSON.stringify(report, null, 2));
     return report.ok ? 0 : 1;
   }
-  if (compatibility?.relationships.length) process.stdout.write(renderCompatibility(compatibility));
+  if (compatibility?.snapshot || compatibility?.relationships.length)
+    process.stdout.write(renderCompatibility(compatibility));
   const verdicts = compatibility ? summarizeCompatibility(compatibility) : "";
   if (diagnostics.length === 0) {
     console.log(`onyx check: no problems found${verdicts ? `; ${verdicts}` : ""}.`);

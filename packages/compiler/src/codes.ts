@@ -22,6 +22,8 @@ export const DiagnosticCode = {
   MissingCoreRange: "ONYX2008",
   /** An Onyx package's Core range is not a semver range with an upper bound. */
   UnboundedCoreRange: "ONYX2009",
+  /** The installed Core is outside an Onyx package's Core range. */
+  CoreOutOfRange: "ONYX2010",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

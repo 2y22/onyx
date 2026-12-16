@@ -86,4 +86,31 @@ describe("Core ranges", () => {
       },
     ]);
   });
+
+  test("rejects a transitive package that requires >=1.6.0 <2.0.0 while Core 1.5.0 is installed", () => {
+    writeOnyxApplication(app, {
+      core: "1.5.0",
+      dependencies: { "@acme/jobs": "1.0.0" },
+      installed: {
+        "node_modules/@acme/jobs": onyxPackage("@acme/jobs", ">=1.4.0 <2.0.0", {
+          dependencies: { "@acme/adapter": "1.0.0" },
+        }),
+        "node_modules/@acme/adapter": onyxPackage("@acme/adapter", ">=1.6.0 <2.0.0"),
+      },
+    });
+    expect(check("1.5.0")).toEqual([
+      {
+        code: "ONYX2010",
+        severity: "error",
+        title: "@acme/adapter requires Core >=1.6.0 <2.0.0, but Core 1.5.0 is installed",
+        location: { file: "node_modules/@acme/adapter/package.json", line: 5, column: 5 },
+        declaration: '"@onyx/core": ">=1.6.0 <2.0.0"',
+        path: ["fixture-application", "@acme/jobs", "@acme/adapter"],
+        versions: [{ package: "@onyx/core", installed: "1.5.0", required: ">=1.6.0 <2.0.0" }],
+        cause:
+          "The Application installs one Core, 1.5.0, which is outside the Core range that @acme/adapter declares.",
+        fix: "Upgrade Core, the compiler and the CLI together to one exact version in >=1.6.0 <2.0.0, or use a release of @acme/adapter whose Core range includes 1.5.0.",
+      },
+    ]);
+  });
 });

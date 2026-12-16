@@ -54,6 +54,15 @@ export const coreRangesCheck: Check = {
             "A Core range must be a semver range with an upper bound, such as >=1.4.0 <2.0.0, so that no future major of Core is assumed to be compatible.",
           fix: `Use a release of ${pkg.name} that declares a bounded range such as "${CORE}": "${suggestRange(range, core)}" in its peerDependencies, or ask its maintainers to.`,
         });
+      } else if (core && !satisfies(core.version, range)) {
+        diagnostics.push({
+          code: DiagnosticCode.CoreOutOfRange,
+          title: `${pkg.name} requires Core ${range}, but Core ${core.version} is installed`,
+          ...base,
+          versions: [{ package: CORE, installed: core.version, required: range }],
+          cause: `The Application installs one Core, ${core.version}, which is outside the Core range that ${pkg.name} declares.`,
+          fix: `Upgrade Core, the compiler and the CLI together to one exact version in ${range}, or use a release of ${pkg.name} whose Core range includes ${core.version}.`,
+        });
       }
     }
     return diagnostics;
@@ -73,6 +82,10 @@ export function isBounded(range: string): boolean {
       (c) => c.operator === "<" || c.operator === "<=" || (c.operator === "" && c.value !== ""),
     ),
   );
+}
+
+function satisfies(version: string, range: string): boolean {
+  return semver.satisfies(version, range);
 }
 
 /** A bounded range to suggest: from the range's own minimum, else from the installed Core, to the next major. */

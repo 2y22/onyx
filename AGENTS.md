@@ -29,3 +29,4 @@ Most code changes do not need a documentation change. Agents can read the code.
 
 - Do not document every feature, enumerate fields or methods, narrate control flow, maintain file catalogs, or append PR summaries. Types, tests, and code already record the implementation. The glossary defines shared vocabulary; it is not a feature index.
 - When a documented decision or constraint changes, rewrite or remove the affected text. Do not append another account of the new behavior. A new internal page needs a distinct, durable reason to exist.
+- Do not mention GitHub issues or pull requests in documentation. Docs should stand on their own without tracking references.

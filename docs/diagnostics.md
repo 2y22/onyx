@@ -4,7 +4,7 @@ Every Onyx command reports problems as framework diagnostics modelled in **Core*
 
 ## Codes
 
-Append new codes; never renumber, reuse or remove one. `ONYX20xx` covers toolchain and package compatibility ([spec #185](https://github.com/2y22/onyx/issues/185)).
+Append new codes; never renumber, reuse or remove one. `ONYX20xx` covers toolchain and package compatibility.
 
 | Code       | Check             | Problem                                                                                                                                                                                                                                                                                          |
 | ---------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -1,6 +1,6 @@
 # Package boundaries
 
-The rules every Onyx package follows, whether it's a **First-party Package** or a third-party one. They come from [Onyx — Package boundaries and version compatibility](https://github.com/2y22/onyx/issues/185) § Scope and dependencies and § Defaults and lifecycle. `bun run check:boundaries` (`scripts/boundaries.ts`) enforces them on every workspace package, and `bun run verify` runs it in CI.
+The rules every Onyx package follows, whether it's a **First-party Package** or a third-party one. `bun run check:boundaries` (`scripts/boundaries.ts`) enforces them on every workspace package, and `bun run verify` runs it in CI.
 
 ## Declare a Package Role
 
@@ -35,11 +35,11 @@ Each failure names the package, the offending dependency or import, and the rule
 | `transports-separate`      | A `capability` package never lists a `transport` package in those fields, so shared contract validation and serialization stay available to every transport. A transport may build on another transport, and tooling may use transports.                                                                                                                                                                                                                                                                                                                         |
 | `independently-usable`     | Each `core`, `transport` and `capability` package installs and loads with only Core and its own declared dependencies. The check packs the package and its declared Onyx dependencies, installs it alone into an empty Application with the isolated linker and the hidden fallback removed, and imports each entry point in `exports` (subpath patterns and JSON files are skipped). A package that imports something only a dev dependency or one of its own dependencies declares fails, and so does one whose published `files` leave out a module it loads. |
 
-The dependency rules judge dependencies on other workspace packages. Third-party Onyx packages in an Application's installed tree get the same treatment from [Optional boundaries on real Applications](https://github.com/2y22/onyx/issues/267).
+The dependency rules currently judge dependencies on other workspace packages.
 
 ## When a package needs something only internals offer
 
-Fix it with a public **Extension Point**, never with an exception to these rules. First-party and third-party packages get exactly the same surface, so whatever a **First-party Package** needs from Core or another package is something a third-party package will need too. Propose the missing Extension Point (see [Onyx — Extension Points and explicit Integrations](https://github.com/2y22/onyx/issues/186)), add it to the providing package's `exports`, and import it from there.
+Fix it with a public **Extension Point**, never with an exception to these rules. First-party and third-party packages get exactly the same surface, so whatever a **First-party Package** needs from Core or another package is something a third-party package will need too. Propose the missing Extension Point, add it to the providing package's `exports`, and import it from there.
 
 ## Testing the rules
 

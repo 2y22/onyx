@@ -21,6 +21,7 @@ export interface FixtureRegistry {
   url: string;
   requests: RecordedRequest[];
   publish(...releases: FixtureRelease[]): void;
+  publishTarball(release: FixtureRelease, bytes: Uint8Array): void;
   failWith(status: number): void;
   stop(): void;
 }
@@ -90,14 +91,15 @@ export function startFixtureRegistry(releases: FixtureRelease[] = []): FixtureRe
     };
   };
 
+  const publishTarball = (release: FixtureRelease, bytes: Uint8Array) => {
+    const versions = packages.get(release.name) ?? new Map<string, FixtureRelease>();
+    versions.set(release.version, release);
+    packages.set(release.name, versions);
+    const file = `/${release.name}/-/${release.name.split("/").pop()}-${release.version}.tgz`;
+    tarballs.set(file, bytes);
+  };
   const publish = (...more: FixtureRelease[]) => {
-    for (const release of more) {
-      const versions = packages.get(release.name) ?? new Map<string, FixtureRelease>();
-      versions.set(release.version, release);
-      packages.set(release.name, versions);
-      const file = `/${release.name}/-/${release.name.split("/").pop()}-${release.version}.tgz`;
-      tarballs.set(file, packageTarball(release));
-    }
+    for (const release of more) publishTarball(release, packageTarball(release));
   };
   publish(...releases);
 
@@ -105,6 +107,7 @@ export function startFixtureRegistry(releases: FixtureRelease[] = []): FixtureRe
     url: base,
     requests,
     publish,
+    publishTarball,
     failWith(status) {
       failure = status;
     },

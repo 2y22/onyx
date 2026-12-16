@@ -39,6 +39,10 @@ export const DiagnosticCode = {
   NarrowedCoreRange: "ONYX2017",
   ConformanceFailed: "ONYX2018",
   UpgradeFailed: "ONYX2019",
+  StaleStarter: "ONYX2030",
+  StarterOffline: "ONYX2031",
+  StarterSnapshotUnavailable: "ONYX2032",
+  StarterDestination: "ONYX2033",
 } as const;
 
 export type DiagnosticCode = (typeof DiagnosticCode)[keyof typeof DiagnosticCode];

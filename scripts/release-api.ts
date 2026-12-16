@@ -19,6 +19,8 @@ import {
 } from "typescript/unstable/async";
 import { readRegistryConfig, registryReleases } from "../packages/compiler/src/index.ts";
 
+const comparisonPrefix = `__OnyxCompare_${crypto.randomUUID().replaceAll("-", "")}_`;
+
 interface Surface {
   declarations: Record<string, string>;
   entries: Record<string, string>;
@@ -37,7 +39,7 @@ async function exported(project: Project, path: string) {
   if (!module) throw new Error(`Cannot read API of ${path}`);
   const items = new Map<string, ApiItem>();
   for (const item of await project.checker.getExportsOfModule(module)) {
-    if (item.name.startsWith("__OnyxCompare_")) continue;
+    if (item.name.startsWith(comparisonPrefix)) continue;
     const target =
       item.flags & SymbolFlags.Alias ? await project.checker.getAliasedSymbol(item) : item;
     const declaration = await item.declarations[0]?.resolve();
@@ -50,11 +52,24 @@ async function exported(project: Project, path: string) {
       symbol: target,
       runtime: !typeOnly && Boolean(target.flags & SymbolFlags.Value),
     });
+    if (target.flags & SymbolFlags.Value && !typeOnly) {
+      const type = await project.checker.getTypeOfSymbol(target);
+      if (type && type.flags & TypeFlags.Object) {
+        for (const member of await project.checker.getPropertiesOfType(type)) {
+          if (member.name === "prototype") continue;
+          items.set(`${item.name}.${member.name}`, {
+            symbol: member,
+            runtime: true,
+            owner: item.name,
+          });
+        }
+      }
+    }
     if (target.flags & SymbolFlags.Type) {
       const type = await project.checker.getDeclaredTypeOfSymbol(target);
       if (type.flags & TypeFlags.Object) {
         for (const member of await project.checker.getPropertiesOfType(type))
-          items.set(`${item.name}.${member.name}`, {
+          items.set(`${item.name}${target.flags & SymbolFlags.Class ? "#" : "."}${member.name}`, {
             symbol: member,
             runtime: false,
             owner: item.name,
@@ -96,7 +111,7 @@ async function prepareComparison(project: Project, files: string[]) {
       const name = node.name.getText();
       const parameters = node.typeParameters.map((p) => p.getText()).join(",");
       const args = node.typeParameters.map((p) => p.name.getText()).join(",");
-      text += `\ntype __OnyxCompare_${name} = <${parameters}>() => ${name}<${args}>;\n`;
+      text += `\ntype ${comparisonPrefix}${name} = <${parameters}>() => ${name}<${args}>;\n`;
     }
     if (text !== file.text) {
       writeFileSync(path, text);
@@ -111,9 +126,16 @@ async function comparisonType(checker: Checker, symbol: TsSymbol) {
   const alias = node
     ?.getSourceFile()
     .statements.find(
-      (s) => isTypeAliasDeclaration(s) && s.name.getText() === `__OnyxCompare_${symbol.name}`,
+      (s) => isTypeAliasDeclaration(s) && s.name.getText() === `${comparisonPrefix}${symbol.name}`,
     );
   return alias ? checker.getTypeAtLocation(alias) : checker.getDeclaredTypeOfSymbol(symbol);
+}
+
+async function readonlyMember(item: ApiItem) {
+  const node = await item.symbol.declarations[0]?.resolve();
+  return node?.forEachChild((child) =>
+    child.kind === SyntaxKind.ReadonlyKeyword ? true : undefined,
+  );
 }
 
 async function compatible(checker: Checker, old: TsSymbol, next: TsSymbol) {
@@ -277,7 +299,11 @@ async function check(dir: string, root: string) {
           throw new Error(
             `${name} ${version} removed ${itemName} from ${key}${major ? " without prior deprecation" : ""}`,
           );
-        if (!old.owner && !(await compatible(project.checker, old.symbol, next.symbol)))
+        if (
+          old.owner
+            ? (await readonlyMember(next)) && !(await readonlyMember(old))
+            : !(await compatible(project.checker, old.symbol, next.symbol))
+        )
           throw new Error(`${name} ${version} incompatible ${itemName} in ${key}`);
       }
     }

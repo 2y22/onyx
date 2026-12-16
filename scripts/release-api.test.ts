@@ -191,3 +191,17 @@ test("coordinated API recording preserves the compiler's Ecosystem Snapshot", as
   expect(staged.onyx.snapshot).toEqual(snapshot);
   expect(staged.onyx.api.entries["."]).toBe("./index.d.ts");
 });
+
+test("a major cannot drop an undeprecated static method", async () => {
+  await publish("1.0.0", "export class Client { static open() {} }");
+  expect((await release("2.0.0", "export class Client {}")).stderr).toContain(
+    "removed Client.open",
+  );
+});
+
+test("a patch cannot make a writable member readonly", async () => {
+  await publish("1.0.0", "export interface Options {url:string}");
+  expect(
+    (await release("1.0.1", "export interface Options {readonly url:string}")).stderr,
+  ).toContain("incompatible Options.url");
+});

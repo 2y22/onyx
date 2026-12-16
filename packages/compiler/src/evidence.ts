@@ -44,7 +44,13 @@ export interface EcosystemSnapshot {
 }
 
 function exact(version: unknown): version is string {
-  return typeof version === "string" && semver.valid(version) === version;
+  if (typeof version !== "string") return false;
+  const parsed = semver.parse(version);
+  if (!parsed) return false;
+  const canonical = parsed.build.length
+    ? `${parsed.version}+${parsed.build.join(".")}`
+    : parsed.version;
+  return canonical === version;
 }
 export function isSnapshot(value: unknown): value is EcosystemSnapshot {
   return (

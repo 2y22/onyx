@@ -236,3 +236,13 @@ test("a stale starter only offers to keep its own snapshot when consent covers i
   expect(result.stderr).toContain("--release 1.6.0");
   expect(result.stderr).not.toContain("--release 1.5.0");
 });
+
+test("build metadata containing a hyphen is not treated as a prerelease", async () => {
+  release("1.6.0", Bun.version, { "@onyx/jobs": "1.0.0+build-1" });
+  const stale = await attempt("with-build-meta");
+  expect(stale.stderr).toContain("--release 1.6.0");
+  await starter("with-build-meta", "--release", "1.6.0");
+  expect(await Bun.file(join(root, "with-build-meta/package.json")).json()).toMatchObject({
+    dependencies: { "@onyx/core": "1.6.0", "@onyx/jobs": "1.0.0+build-1" },
+  });
+});

@@ -43,6 +43,7 @@ export {
 } from "./installed-tree.ts";
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
 export { onyxDependenciesCheck } from "./onyx-dependencies.ts";
+export { hasPrereleaseConsent, satisfiesWithConsent } from "./onyx-packages.ts";
 export {
   PUBLIC_REGISTRY,
   type RegistryConfig,

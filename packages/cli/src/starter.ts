@@ -5,11 +5,13 @@ import {
   DiagnosticCode,
   type EcosystemSnapshot,
   EVIDENCE_FILE,
+  hasPrereleaseConsent,
   parseEvidence,
   RegistryUnavailable,
   readRegistryConfig,
   registryReleases,
   releaseSnapshot,
+  satisfiesWithConsent,
   TOOLCHAIN,
 } from "@onyx/compiler";
 import { type Diagnostic, diagnosticReport, renderDiagnostics } from "@onyx/core";
@@ -28,8 +30,9 @@ function options(args: string[]) {
 }
 
 function allowed(snapshot: EcosystemSnapshot, consent: string[]) {
+  const consented = new Set(consent);
   const accepts = (name: string, version: string) =>
-    !version.includes("-") || consent.includes(name);
+    satisfiesWithConsent(version, "*", hasPrereleaseConsent(consented, name));
   return (
     accepts("@onyx/core", snapshot.core) &&
     accepts("bun", snapshot.bun) &&

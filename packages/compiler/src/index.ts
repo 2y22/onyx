@@ -25,4 +25,15 @@ export {
 } from "./installed-tree.ts";
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
 export { onyxDependenciesCheck } from "./onyx-dependencies.ts";
+export {
+  PUBLIC_REGISTRY,
+  type RegistryConfig,
+  type RegistryEndpoint,
+  type RegistryOptions,
+  RegistryUnavailable,
+  type Release,
+  type ReleaseSource,
+  readRegistryConfig,
+  registryReleases,
+} from "./registry.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";

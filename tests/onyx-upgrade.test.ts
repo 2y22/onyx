@@ -240,3 +240,49 @@ test("apply refuses a stale preview when the guidance changed", async () => {
   expect(result.err).toContain("preview");
   expect((await manifest().json()).dependencies.adapter).toBe("1.0.0");
 });
+
+test("a mismatched installed toolchain cannot silently downgrade a newer CLI", async () => {
+  const file = join(app, "node_modules/@onyx/cli/package.json");
+  await Bun.write(file, JSON.stringify({ ...(await Bun.file(file).json()), version: "1.9.0" }));
+  registry.publish(...toolchainReleases("1.6.0"));
+  const result = await upgrade("--json");
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.out)).toMatchObject({
+    plans: [],
+    diagnostics: expect.arrayContaining([expect.objectContaining({ code: "ONYX2003" })]),
+  });
+});
+
+test("an unavailable required dependency rules out only the affected candidate", async () => {
+  registry.publish({ ...adapter("1.1.0"), dependencies: { missing: "1.0.0" } }, adapter("1.2.0"));
+  const plans = await preview();
+  expect(plans).toMatchObject([
+    { kind: "individual", changes: [{ package: "adapter", to: "1.2.0" }] },
+  ]);
+});
+
+test("coordinates every required move without upgrading unrelated packages", async () => {
+  registry.publish(onyxRelease("store", "1.0.0", "1.x"), onyxRelease("other", "1.0.0", ">=1 <3"));
+  const original = await manifest().json();
+  writeJson(join(app, "package.json"), {
+    ...original,
+    dependencies: { ...original.dependencies, store: "1.0.0", other: "1.0.0" },
+  });
+  expect((await run("install", "--ignore-scripts")).code).toBe(0);
+  registry.publish(
+    ...toolchainReleases("2.0.0"),
+    adapter("2.0.0", "2.x"),
+    onyxRelease("store", "2.0.0", "2.x"),
+    onyxRelease("other", "1.1.0", ">=1 <3"),
+  );
+  const plans = await preview();
+  const coordinated = plans.filter((p: { kind: string }) => p.kind === "coordinated");
+  expect(coordinated).toHaveLength(1);
+  expect(coordinated[0].changes.map((c: { package: string }) => c.package)).toEqual([
+    "@onyx/core",
+    "@onyx/compiler",
+    "@onyx/cli",
+    "adapter",
+    "store",
+  ]);
+});

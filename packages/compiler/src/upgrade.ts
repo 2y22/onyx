@@ -48,7 +48,7 @@ async function install(dir: string, tree: InstalledTree, changes: Pin[]) {
     env: process.env,
   });
   const error = await child.stderr.text();
-  if (await child.exited) throw new Error(error);
+  if (await child.exited) return error || "bun install failed";
 }
 
 type Pin = Required<PackageChange>;
@@ -109,15 +109,31 @@ export async function upgrade(
     const tree = readInstalledTree(projectDir);
     const current = tree.named(CORE)[0]?.version;
     if (!current) throw new Error("Install the Application’s pinned Core before upgrading.");
+    const baseline = await validate(projectDir, current, releases);
+    if (!baseline.compatibility) return { ...baseline, plans: [] };
     const published = readEvidence(tree, []);
     const plans: UpgradePlan[] = [];
+    const diagnostics: CheckResult["diagnostics"] = [];
+    const independent = new Set<string>();
+    const viable = new Set<string>();
     const keep = new Set<string>();
     for await (const { core, changes, coordinated } of candidates(tree, releases, current)) {
       const key = digest(changes);
       if (apply && !apply.startsWith(`${key}-`)) continue;
       const dir = mkdtempSync(join(dirname(projectDir), ".onyx-upgrade-"));
       try {
-        await install(dir, tree, changes);
+        const failure = await install(dir, tree, changes);
+        if (failure) {
+          if (apply) throw new Error(failure);
+          diagnostics.push({
+            code: DiagnosticCode.UpgradeFailed,
+            severity: "warning",
+            title: `Skipped ${changes.map((c) => `${c.package}@${c.to}`).join(", ")}`,
+            cause: failure,
+            fix: "Check that the required releases are available in the configured registry.",
+          });
+          continue;
+        }
         const installed = readInstalledTree(dir);
         if (installed.packages.some((p) => unconsentedPrerelease(tree, p.name, p.version)))
           continue;
@@ -128,9 +144,6 @@ export async function upgrade(
         }
         const all = dependencyChanges(tree, installed, changes);
         if (!all) continue;
-        if (coordinated)
-          for (const change of changes.slice(TOOLCHAIN.length))
-            keep.add(`${change.package} ${change.from}`);
         const plan: UpgradePlan = {
           kind: coordinated ? "coordinated" : "individual",
           title: coordinated ? "Upgrade Core, compiler and CLI together" : "Upgrade one package",
@@ -138,6 +151,21 @@ export async function upgrade(
           breakingChanges: await guidance(all, releases),
           evidence: await rank(installed, core, releases, published),
         };
+        if (!coordinated) independent.add(key);
+        if (coordinated && !apply) {
+          viable.add(key);
+          const extras = changes.slice(TOOLCHAIN.length);
+          if (
+            plan.evidence === "declared" &&
+            extras.some(
+              (pin) =>
+                independent.has(digest([pin])) &&
+                viable.has(digest(changes.filter((c) => c !== pin))),
+            )
+          )
+            continue;
+          for (const change of extras) keep.add(`${change.package} ${change.from}`);
+        }
         plan.id = `${key}-${digest(plan)}`;
         if (apply === plan.id) {
           commit(dir, projectDir);
@@ -149,12 +177,7 @@ export async function upgrade(
       }
     }
     if (apply) throw new Error("The selected plan is no longer available.");
-    if (
-      keep.size &&
-      !(await validate(projectDir, current, releases)).diagnostics.some(
-        (d) => d.severity === "error",
-      )
-    ) {
+    if (keep.size && !baseline.diagnostics.some((d) => d.severity === "error")) {
       plans.push({
         kind: "keep",
         title: `Keep ${[...keep].join(", ")} with Core ${current}`,
@@ -166,7 +189,7 @@ export async function upgrade(
     const priority = { snapshot: 0, matrix: 1, declared: 2 };
     return {
       plans: plans.sort((a, b) => priority[a.evidence] - priority[b.evidence]),
-      diagnostics: [],
+      diagnostics,
     };
   } catch (error) {
     return {

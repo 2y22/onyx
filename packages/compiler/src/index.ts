@@ -12,5 +12,12 @@ export {
   runChecks,
 } from "./check.ts";
 export { DiagnosticCode } from "./codes.ts";
+export {
+  INSTALLED_DEPENDENCY_FIELDS,
+  type InstalledManifest,
+  type InstalledPackage,
+  type InstalledTree,
+  walkInstalledTree,
+} from "./installed-tree.ts";
 export type { ApplicationManifest, DependencyPin } from "./manifest.ts";
 export { TOOLCHAIN, toolchainCheck } from "./toolchain.ts";

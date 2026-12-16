@@ -20,12 +20,36 @@ test("every production workspace package installs and loads with only its declar
 test("the release workflow reaches its dry-run release only after the release matrix passes, and never publishes", async () => {
   const workflow = Bun.YAML.parse(
     await Bun.file(join(repoRoot, ".github/workflows/release.yml")).text(),
-  ) as { jobs: Record<string, { needs?: string[]; steps: { run?: string }[] }> };
+  ) as {
+    jobs: Record<
+      string,
+      {
+        needs?: string[];
+        steps: { run?: string; uses?: string; with?: { name?: string; path?: string } }[];
+      }
+    >;
+  };
   const runs = (job: string) => (workflow.jobs[job]?.steps ?? []).flatMap((s) => s.run ?? []);
   expect(runs("release-matrix").some((run) => run.includes("bun run release:matrix"))).toBe(true);
   expect(workflow.jobs.release?.needs).toContain("release-matrix");
   expect(runs("core-range").some((run) => run.includes("bun run release:narrowing"))).toBe(true);
   expect(workflow.jobs.release?.needs).toContain("core-range");
+  expect(runs("public-api").some((run) => run.includes("bun run release:api"))).toBe(true);
+  expect(workflow.jobs.release?.needs).toContain("public-api");
+  expect(
+    workflow.jobs["public-api"]?.steps.some(
+      (step) =>
+        step.uses?.startsWith("actions/upload-artifact@") &&
+        step.with?.name === "onyx-api" &&
+        step.with.path === "onyx-api",
+    ),
+  ).toBe(true);
+  expect(
+    workflow.jobs.release?.steps.some(
+      (step) =>
+        step.uses?.startsWith("actions/download-artifact@") && step.with?.name === "onyx-api",
+    ),
+  ).toBe(true);
   const everyRun = Object.keys(workflow.jobs).flatMap(runs).join("\n");
   expect(everyRun).not.toMatch(/\bpublish\b/);
 });

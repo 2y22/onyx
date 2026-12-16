@@ -19,6 +19,14 @@ Any installed package that names `@onyx/core` in `dependencies`, `optionalDepend
 
 `onyx check` then requires the one installed Core to satisfy every Core Range (`ONYX2011`). When two ranges don't overlap at all, so that no Core could satisfy both, it reports them once as a conflict with both dependency paths, the installed Core and both ranges (`ONYX2012`). It never checks two unrelated Extensions against each other.
 
+## Preserve stable Core support
+
+From 1.0.0 onward, a stable minor or patch of an Onyx Package must keep every stable Core version covered by its previous stable release in the same package major. The predecessor is the highest lower version by semver. Dropping a Core major, raising a minimum, lowering a maximum or leaving a gap requires a new package major. Widening is allowed. Core prereleases are outside this promise because they require Prerelease Consent.
+
+The release workflow runs `bun run release:narrowing <dir>` independently of the matrix. Both use the registry configured for Bun. The compiler's public `checkCoreRangeNarrowing({ name, version, coreRange }, releases)` takes a bounded Core Range and a `ReleaseSource`. It returns the predecessor's version and range when support was dropped. A missing predecessor or one without a bounded Core Range gives no baseline.
+
+`onyx check` reports a confirmed narrowing as a conflict (`ONYX2017`), even when the installed Core satisfies the new range. If registry history is unavailable, the release gate fails and the Application keeps its offline verdicts. The synchronous compiler checks use installed files alone.
+
 ## Declare Onyx dependencies
 
 An Onyx Package that needs another one declares it with npm's fields, each with its own range:

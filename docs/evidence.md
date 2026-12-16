@@ -31,7 +31,7 @@ Each relationship is `{ package, version, dependency, installed?, required?, pat
 
 ## Where evidence is read
 
-`onyx check` reads only files already installed, so a verdict never needs network access:
+`onyx check` reads evidence only from installed files. The [Core Range history check](compatibility.md#preserve-stable-core-support) separately consults the registry for published declarations.
 
 | File                                                   | May hold                                                              |
 | ------------------------------------------------------ | --------------------------------------------------------------------- |

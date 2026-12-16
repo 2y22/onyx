@@ -339,4 +339,4 @@ test("a minor cannot bypass a failed matrix by excluding the failing Core", asyn
   expect(code).toBe(1);
   expect(stderr).toContain("@acme/widget 1.2.0");
   expect(stderr).toContain(">=1.2.0 <2.0.0");
-}, 60000);
+}, 60_000);

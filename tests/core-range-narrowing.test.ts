@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { checkCoreRangeNarrowing, registryReleases } from "../packages/compiler/src/index.ts";
+import { join } from "node:path";
+import {
+  checkApplication,
+  checkCoreRangeNarrowing,
+  checkWithChoices,
+  registryReleases,
+} from "../packages/compiler/src/index.ts";
 import { type FixtureRegistry, onyxRelease, startFixtureRegistry } from "./fixture-registry.ts";
+import { onyxPackage, writeOnyxApplication } from "./fixture-tree.ts";
+import { makeTempDir, removeDir } from "./fixture-workspace.ts";
 
 const name = "@acme/widget";
 const original = ">=1.2.0 <2.0.0";
@@ -54,4 +62,41 @@ test("only stable Core support is protected, across every major and inside alter
 test("a predecessor with no valid Core Range makes no support promise", async () => {
   registry.publish(onyxRelease(name, "1.1.1", "latest"));
   expect(await gate("1.2.0", raised)).toBeUndefined();
+});
+
+test("the gate uses the highest earlier stable version regardless of release source order", async () => {
+  registry.publish(onyxRelease(name, "1.1.2", raised));
+  const source = registryReleases({ default: { url: registry.url } });
+  const newestFirst = (await source.releases(name)).toReversed();
+  expect(
+    await checkCoreRangeNarrowing(
+      { name, version: "1.2.0", coreRange: raised },
+      { releases: async () => newestFirst },
+    ),
+  ).toBeUndefined();
+});
+
+test("an unavailable release history blocks the release gate but leaves installed checks offline", async () => {
+  registry.failWith(503);
+  await expect(gate("1.2.0", raised)).rejects.toThrow("HTTP 503");
+  const app = makeTempDir("onyx-history-");
+  try {
+    writeOnyxApplication(app, {
+      core: "1.7.0",
+      dependencies: { [name]: "1.2.0" },
+      installed: { "node_modules/@acme/widget": onyxPackage(name, raised, { version: "1.2.0" }) },
+    });
+    const cli = {
+      version: "1.7.0",
+      manifestPath: join(app, "node_modules/@onyx/cli/package.json"),
+    };
+    expect(
+      await checkWithChoices(app, {
+        cli,
+        releases: registryReleases({ default: { url: registry.url } }),
+      }),
+    ).toEqual(checkApplication(app, { cli }));
+  } finally {
+    removeDir(app);
+  }
 });
